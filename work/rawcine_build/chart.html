@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>原帧 · X200s 长录实测</title>
+<style>
+*{box-sizing:border-box}html{background:#0c1015;color:#f2f3f5;font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif;font-size:15px;font-variant-numeric:tabular-nums}body{margin:0}main{max-width:1080px;margin:auto;padding:34px 26px 52px}header,.between{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:4px 0 20px;border-bottom:1px solid #303844}header b{font-size:18px}i{font-style:normal;color:#12161b;background:#ffc964;border-radius:5px;font-size:13px;padding:3px 8px;margin-left:9px;letter-spacing:.03em}small,.muted,footer{color:#a7b2c1}h1{font-size:clamp(24px,4vw,37px);line-height:1.25;margin:28px 0 12px}h2{font-size:18px;margin:0}p,li{line-height:1.75}p{margin:8px 0 14px}.lead{max-width:930px;color:#cdd6df}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:22px 0}
+section,.stats>div{background:#141b24;border:1px solid #283443;border-radius:15px}.stats>div{padding:17px 19px;min-width:0}.stats span{display:block;font-size:clamp(23px,3.3vw,32px);font-weight:600;letter-spacing:-.025em;margin:6px 0}.stats em{color:#b8c4d0;font-size:12px;font-style:normal;display:block}
+section{margin:16px 0;padding:22px}.buttons{display:flex;flex-wrap:wrap;gap:6px}button{border:1px solid #354252;border-radius:8px;font:inherit;font-size:13px;padding:7px 10px;background:#1b2632;color:#dbe2eb;cursor:pointer}button[aria-pressed=true]{background:#ffce69;color:#131d29;border-color:#ffce69}.chart{position:relative;margin-top:12px}svg{width:100%;height:auto;display:block;overflow:visible}svg text{font-size:13px;fill:#aebcc9}#context{font-size:13px;min-height:24px}#readout{font-weight:500;color:#ffce69;font-size:14px} .scroll{overflow:auto}table{width:100%;border-collapse:collapse;margin:15px 0 5px;white-space:nowrap}td,th{text-align:right;font-size:13px;padding:9px 11px;border-bottom:1px solid #26323f}th{font-weight:500;color:#acbaca}td:first-child,th:first-child{text-align:left;padding-left:0}tbody tr:hover{background:#202d3a}.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.grid section{margin:0}.accent{color:#68e2c2}.warning{color:#ffce69}a{color:#b3dbfe}footer{font-size:12px;line-height:1.7;margin-top:18px}#facts{margin-top:13px}#facts div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #283443;font-size:14px}#facts span,.grid p{color:#c4ced8;font-size:14px}
+@media(max-width:700px){main{padding:18px 13px}.stats{grid-template-columns:1fr 1fr}.stats>div,section{padding:14px}.grid{grid-template-columns:1fr}.buttons{padding-top:3px}svg text{font-size:18px}#readout{min-height:40px}header small{font-size:11px}}
+</style></head>
+<body><main>
+<header><b>原帧 <i>1.2</i></b><small>vivo X200s　/　主摄　/　3840 × 2160　/　HEVC Main10</small></header>
+<h1 id="title"></h1><p id="lead" class="lead"></p>
+<div class="stats" id="stats"></div>
+<section><div class="between"><h2>录制过程</h2><div class="buttons" id="options"></div></div>
+<div class="chart"><svg role="img" id="graph" viewBox="0 0 930 268"></svg></div>
+<div id="readout" aria-live="polite"></div>
+<p class="muted" id="context"></p></section>
+<section><h2>逐分钟核验</h2><div class="scroll"><table><thead><tr><th>分钟</th><th>帧数</th><th>采集 fps</th><th>预览 fps</th><th>处理均值 ms</th><th>P95 ms</th><th>最大帧距 ms</th><th>电池峰值 °C</th></tr></thead><tbody id="table"></tbody></table></div>
+<p class="muted" style="font-size:12px">按相机时间戳每 60 秒分组，最后一组含收尾帧。P95 表示 95% 的帧在这个时间内处理完。单帧耗时超过 33.33 ms 时可由队列缓冲，是否缺帧还需检查采集帧号和 MP4 时间戳。</p></section>
+<div class="grid"><section><h2>文件检查</h2><div id="facts"></div></section>
+<section><h2>如何理解这次结果</h2><p id="explain"></p><p>波形和斑马按 LUT 前的全范围 Log 亮度计算。手机用独立取景分支显示监看效果，录制文件不叠加 LUT、网格或辅助线。</p><p>这是单台 X200s 通过 USB 连接电脑时的一次测试。电池温度不代表芯片温度。机身散热、环境和画面内容都会影响结果。</p></section></div>
+<footer id="footer"></footer>
+</main><script>
+const d=__REPORT__, q=id=>document.getElementById(id), f=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—', num=v=>v.toLocaleString('en-US');
+q('title').textContent=d.heading;q('lead').textContent=d.lead;q('explain').textContent=d.explain;q('footer').textContent=d.footer;
+for(const a of d.cards){let v=document.createElement('div');v.innerHTML='<small>'+a[0]+'</small><span>'+a[1]+'</span><em>'+a[2]+'</em>';q('stats').append(v)}
+for(const a of d.facts){let v=document.createElement('div');v.innerHTML='<span>'+a[0]+'</span><b>'+a[1]+'</b>';q('facts').append(v)}
+for(const a of d.minutes){let row=document.createElement('tr');for(const value of [a.minute,a.frames,f(a.fps,3),f(a.preview_fps,2),f(a.avg_ms),f(a.p95_ms),f(a.max_gap_ms,3),f(a.peak_battery_c,1)]){
+ let td=document.createElement('td');td.textContent=value;row.append(td)}q('table').append(row)}
+let idx=0, selected=0;const points=d.samples, len=points.length, graph=q('graph');
+const opts=[['每帧耗时','ms','#65e2bf','每 5 秒统计一次。实线为平均处理耗时，浅色线为 P95，虚线是 30 fps 对应的每帧预算。'],['采集帧率','fps','#8fbeff','相邻传感器时间戳计算的实际帧率。虚线为目标 30 fps。'],['电池温度','°C','#ffc969','灰色刻度对应录制分钟数。这是手机电池温度采样值。'],['监看帧率','fps','#c2a6ff','取景分支使用隔帧抽样，目标约 15 fps。成片帧数由独立编码数据核验。']];
+const left=62,right=908,topY=14,bot=229,px=i=>left+(right-left)*(i+.5)/len;
+function label(i){selected=i;let a=points[i];let range=a[0]+'–'+a[1]+' 秒';q('readout').textContent=range+'　'+f(a[idx+2],idx==1?3:2)+' '+opts[idx][1]+(idx==0?'　P95 '+f(a[6])+' ms':'')+'　'+(a[7]?'LUT 709':'灰片');q('marker').setAttribute('x1',px(i));q('marker').setAttribute('x2',px(i))}
+function plot(k){
+ idx=k;const [name,unit,color,note]=opts[k];q('context').textContent=note;
+ document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===k?'true':'false'));
+ const a=points.map(x=>x[k+2]),v=k===0?a.concat(points.map(x=>x[6])):a;
+ const ref=[1000/30,30,null,15][k];
+ let min=Math.min(...v),max=Math.max(...v);
+ if(ref!=null){min=Math.min(min,ref);max=Math.max(max,ref)}
+ const margin=Math.max((max-min)*.12,k===1?.05:k===2?.4:1);
+ let lo=Math.max(0,min-margin),hi=max+margin;
+ const py=t=>bot-(bot-topY)*(t-lo)/(hi-lo);
+ let s='';
+ for(let i=0;i<=4;i++){let t=lo+(hi-lo)*i/4,y=py(t);s+='<path d="M'+left+' '+y+'H'+right+'" stroke="#344250"/><text x="51" text-anchor="end" y="'+(y+5)+'">'+f(t,k===1?2:1)+'</text>'}
+ for(let i=0;i<=10;i+=innerWidth<650?2:1){let x=left+(right-left)*i/10;s+='<text x="'+x+'" text-anchor="middle" y="254">'+f(points[len-1][1]*i/600,1)+'</text>'}
+ if(ref!==null)s+='<path d="M'+left+' '+py(ref)+' H'+right+'" stroke="#e9c775" stroke-dasharray="6,6"/>';
+ function path(data,c,w){return '<polyline fill="none" stroke="'+c+'" stroke-linejoin="round" stroke-width="'+w+'" points="'+data.map((v,i)=>px(i)+','+py(v)).join(' ')+'"/>'}
+ if(k===0)s+=path(points.map(x=>x[6]),'#8497ad',2);
+ s+=path(a,color,3)+'<line id="marker" y1="'+topY+'" y2="'+bot+'" stroke="#f3f5f9" opacity="0.7"/>';
+ graph.innerHTML=s;graph.setAttribute('aria-label',name+'，横轴为录制分钟');label(selected);
+}
+opts.forEach((opt,k)=>{let b=document.createElement('button');b.textContent=opt[0];b.onclick=()=>plot(k);q('options').append(b)});
+function inspect(e){let r=graph.getBoundingClientRect();let x=930*(e.clientX-r.left)/r.width;label(Math.min(len-1,Math.max(0,Math.floor((x-left)/(right-left)*len))))}
+graph.onpointermove=inspect;graph.onclick=inspect;selected=len-1;plot(0);
+</script></body></html>
