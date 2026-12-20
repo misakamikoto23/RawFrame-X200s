@@ -1,0 +1,12 @@
+[0:v]settb=1/30,setpts=N,scale=960:540:flags=lanczos[a];
+[1:v]settb=1/30,setpts=N,scale=960:540:flags=lanczos[b];
+[a][b]hstack=inputs=2:shortest=1,pad=1920:608:0:68:color=0x0F1316,
+drawbox=x=959:y=0:w=2:h=608:color=0x1F2529:t=fill,
+drawbox=x=26:y=23:w=5:h=23:color=0xAEC2D0:t=fill,
+drawbox=x=986:y=23:w=5:h=23:color=0xC5FA80:t=fill,
+drawtext=fontfile='C\:/Windows/Fonts/msyhbd.ttc':text='主摄原片':fontsize=26:x=46:y=20:fontcolor=white,
+drawtext=fontfile='C\:/Windows/Fonts/msyh.ttc':text='10 ms':fontsize=20:x=177:y=25:fontcolor=0xA6B4BF,
+drawtext=fontfile='C\:/Windows/Fonts/msyhbd.ttc':text='双摄融合':fontsize=26:x=1006:y=20:fontcolor=0xC5FA80,
+drawtext=fontfile='C\:/Windows/Fonts/msyh.ttc':text='主摄 10 ms  +  超广角 30 ms':fontsize=20:x=1137:y=23:fontcolor=0xC5CDD4,
+drawtext=fontfile='C\:/Windows/Fonts/msyh.ttc':text='SDR 预览':fontsize=18:x=1800:y=24:fontcolor=0xC5CDD4,
+settb=1/30,setpts=N+gte(N\,2),format=yuv420p[out]

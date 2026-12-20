@@ -1,0 +1,10 @@
+<resources>
+    <style name="ProbeTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#65E0C2</item>
+        <item name="android:statusBarColor">#0D151F</item>
+        <item name="android:navigationBarColor">#0D151F</item>
+        <item name="android:windowBackground">#0D151F</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
