@@ -14,6 +14,7 @@ import android.view.ViewConfiguration;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
+import java.util.LinkedHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -23,29 +24,59 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Only a decimated copy crosses threads. No display transform enters the master.
  */
 public final class LogMonitor extends View {
+    final RawBalance balance=new RawBalance();
     static { System.loadLibrary("rawcodec"); }
     private static final int W=640,H=360,SW=180,SH=128;
+    // Stored in the same low byte as the conventional 1–100% Log luma thresholds.
+    static final int RAW_ZEBRA=101,RAW_PERCENT=98;
     private static final ThreadPoolExecutor DISPLAY=new ThreadPoolExecutor(0,1,3,TimeUnit.SECONDS,
             new LinkedBlockingQueue<Runnable>(),r->new Thread(r,"Log monitor"));
     private static native boolean downsample(ByteBuffer input,int width,int height,ByteBuffer sampled);
-    private static native boolean convert(ByteBuffer sampled,ByteBuffer rgba,ByteBuffer cube,ByteBuffer scope,int zebra);
+    private static native int rawClip(ByteBuffer raw,int offset,int stride,int cropX,int cropY,int cfa,
+                                      int white,float b0,float b1,float b2,float b3,int percent,ByteBuffer mask);
+    private static native boolean convert(ByteBuffer sampled,ByteBuffer rgba,ByteBuffer cube,ByteBuffer scope,
+                                          int zebra,ByteBuffer rawMask,boolean bt2020);
     private static ByteBuffer direct(int bytes){
         return ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder());
     }
-    private final ByteBuffer sampled=direct(W*H*4), pixels=direct(W*H*4), scope=direct(SW*SH*4);
+    private final ByteBuffer sampled=direct(W*H*4), pixels=direct(W*H*4), scope=direct(SW*SH*4),
+            rawMask=direct(W*H);
     private static final class Cube {
-        // Shared read-only lattice for playback and the live monitor. At most 60 x 33³ x 4 bytes.
-        private static final ByteBuffer[][] cache=new ByteBuffer[LogProfile.values().length][16];
+        // Keep the zero-EV live monitor independent of playback's small LRU.
+        private static final ByteBuffer[][] cache=new ByteBuffer[LogProfile.values().length][LookCatalog.NAMES.length];
+        private static final int EV_LIMIT=4;
+        private static final LinkedHashMap<Integer,ByteBuffer> adjusted=new LinkedHashMap<>(8,.75f,true);
         static synchronized ByteBuffer get(LogProfile profile,int look){
             if(look==0)return null;
             ByteBuffer[] row=cache[profile.ordinal()];
-            if(row[look]==null)row[look]=build(profile,look);
+            if(row[look]==null)row[look]=build(profile,look,0);
             return row[look];
+        }
+        static ByteBuffer get(LogProfile profile,int look,int ev){
+            if(look==0||ev==0)return get(profile,look);
+            int key=(profile.ordinal()*LookCatalog.NAMES.length+look)*(LookCatalog.EV_MAX-LookCatalog.EV_MIN+1)
+                    +ev-LookCatalog.EV_MIN;
+            synchronized(adjusted){
+                ByteBuffer entry=adjusted.get(key);
+                if(entry==null){
+                    entry=build(profile,look,ev);
+                    if(adjusted.size()>=EV_LIMIT)adjusted.remove(adjusted.keySet().iterator().next());
+                    adjusted.put(key,entry);
+                }
+                return entry;
+            }
         }
         private static double display(double scene){
             // Smooth highlight roll-off above 0.5, followed by the Rec.709 OETF.
             double x=scene<=.5?Math.max(0,scene):1-.25/scene;
             return x<.018?4.5*x:1.099*Math.pow(x,.45)-.099;
+        }
+        private static double standard(double scene){
+            // Match value (.75) and slope (2/3) at the knee. Highlights approach
+            // white asymptotically. Use the continuous Rec.709 OETF at the toe.
+            if(scene<=0)return 0;
+            double x=scene<=.75?1.5*scene/(1+2*scene/3):1-.25/(1+8*(scene-.75)/3);
+            return x<.018053968510807?4.5*x:1.09929682680944*Math.pow(x,.45)-.09929682680944;
         }
         private static int channel(double x){
             return Math.max(0,Math.min(255,(int)Math.round(255*x)));
@@ -215,17 +246,22 @@ public final class LogMonitor extends View {
             }
             rgb[0]=bounded(r);rgb[1]=bounded(g);rgb[2]=bounded(b);
         }
-        private static void fill(LogProfile profile,int look,ByteBuffer bytes,FloatBuffer floats){
+        private static void fill(LogProfile profile,int look,int ev,ByteBuffer bytes,FloatBuffer floats){
             double[] v=new double[33];
             double[] rgb=new double[3];
             // Native tetrahedral interpolation uses code >> 5 and code & 31.
-            for(int i=0;i<33;i++)v[i]=profile.decode(Math.min(1023,i*32));
+            // Uniform gain in scene light commutes with the linear gamut matrix.
+            // Apply it once per axis value, before all display or film responses.
+            double gain=Math.pow(2,ev/10.);
+            for(int i=0;i<33;i++)v[i]=profile.decode(Math.min(1023,i*32))*gain;
             double[] m=profile.inverseMatrix;
             for(double z:v)for(double y:v)for(double x:v){
                 double r=m[0]*x+m[1]*y+m[2]*z;
                 double g=m[3]*x+m[4]*y+m[5]*z;
                 double blue=m[6]*x+m[7]*y+m[8]*z;
-                if(look>=10){
+                if(look==LookCatalog.STANDARD_709){
+                    r=standard(r);g=standard(g);blue=standard(blue);
+                }else if(look>=10){
                     film(r,g,blue,look,rgb);
                     r=rgb[0];g=rgb[1];blue=rgb[2];
                 }else if(look==3){
@@ -252,34 +288,46 @@ public final class LogMonitor extends View {
                 else bytes.putInt(0xff000000|(channel(blue)<<16)|(channel(g)<<8)|channel(r));
             }
         }
-        private static ByteBuffer build(LogProfile profile,int look){
+        private static ByteBuffer build(LogProfile profile,int look,int ev){
             ByteBuffer b=direct(33*33*33*4);
-            fill(profile,look,b,null);
+            fill(profile,look,ev,b,null);
             b.flip();return b;
         }
+    }
+
+    private static void checkLook(LogProfile profile,int look){
+        if(profile==null||look<1||look>=LookCatalog.NAMES.length)
+            throw new IllegalArgumentException("Invalid Log profile or look");
     }
 
     /** New full-precision RGBA lattice for each export job. R varies fastest.
      * A direct Log pass-through needs no lattice. Call once per look, off the UI thread.
      */
     public static FloatBuffer exportLut(LogProfile profile,int look){
+        return exportLut(profile,look,0);
+    }
+    public static FloatBuffer exportLut(LogProfile profile,int look,int evTenths){
         if(look==0)return null;
-        if(profile==null||look<1||look>15)throw new IllegalArgumentException("Invalid Log profile or look");
+        checkLook(profile,look);
         FloatBuffer b=direct(33*33*33*4*4).asFloatBuffer();
-        Cube.fill(profile,look,null,b);
+        Cube.fill(profile,look,LookCatalog.clampEv(evTenths),null,b);
         b.flip();return b;
     }
 
     static ByteBuffer playbackLut(LogProfile profile,int look){
-        ByteBuffer cube=Cube.get(profile,look);
-        return cube==null?null:cube.duplicate().order(ByteOrder.nativeOrder());
+        return playbackLut(profile,look,0);
+    }
+    static ByteBuffer playbackLut(LogProfile profile,int look,int evTenths){
+        if(look==0)return null;
+        checkLook(profile,look);
+        return Cube.get(profile,look,LookCatalog.clampEv(evTenths)).asReadOnlyBuffer().order(ByteOrder.nativeOrder());
     }
     private final AtomicBoolean active=new AtomicBoolean();
     private final Object handoff=new Object();
     private LogProfile profile=LogProfile.SLOG3;
     private volatile int epoch,options,rendered;
     private volatile boolean ready;
-    private int pendingOptions,shownOptions;
+    private int pendingOptions,shownOptions,pendingChannels,shownChannels;
     private boolean grid;
     private Bitmap frame,trace;
     private final Matrix transform=new Matrix(), inverse=new Matrix();
@@ -291,7 +339,7 @@ public final class LogMonitor extends View {
     private LiveView.FocusListener listener;
     private float x0,y0,focusX,focusY;
     private long focusAt=-2000;
-    private static final int LOOK_MASK=15<<8,WAVE=1<<12;
+    private static final int LOOK_MASK=31<<8,WAVE=1<<13;
     public LogMonitor(Context c){
         super(c);
         dp=getResources().getDisplayMetrics().density;
@@ -299,15 +347,16 @@ public final class LogMonitor extends View {
         setBackgroundColor(Color.BLACK);
         setContentDescription("Log 取景器，点按对焦");
     }
-    /** UI thread. 0 direct, 1 Soft 709, 2–9 creative, 10–15 film. */
+    /** UI thread. 0 direct, 1 Soft 709, 2–9 creative, 10–15 film, 16 Standard 709. */
     public void setOptions(LogProfile next,int look,boolean wave,int zebra){
         final LogProfile target=next==null?LogProfile.SLOG3:next;
-        final int style=Math.min(15,Math.max(0,look));
-        int state=(style<<8)|(wave?WAVE:0)|Math.min(100,Math.max(0,zebra));
+        final int style=Math.min(LookCatalog.NAMES.length-1,Math.max(0,look));
+        int state=(style<<8)|(wave?WAVE:0)|(zebra==RAW_ZEBRA?RAW_ZEBRA:Math.min(100,Math.max(0,zebra)));
         boolean change;
         synchronized(handoff){
             if(profile==target&&options==state)return;
-            change=profile!=target||((state^options)&LOOK_MASK)!=0;
+            change=profile!=target||((state^options)&LOOK_MASK)!=0||
+                    ((options&255)==RAW_ZEBRA&&(state&255)!=RAW_ZEBRA);
             profile=target;options=state;epoch++;ready=false;
         }
         if(change){
@@ -331,22 +380,30 @@ public final class LogMonitor extends View {
      * source is read from offset 0, independently of the position of the buffer.
      * If a monitor draw is still outstanding, skip only this preview update.
      */
-    public void push(ByteBuffer p010,int width,int height){
+    public void push(ByteBuffer p010,int width,int height,ByteBuffer raw,int rawStride,
+                     int cropX,int cropY,int cfa,float[] black,int white,LogProfile encoded){
         if(p010==null||ready||!active.compareAndSet(false,true))return;
         final int generation,opts;
         final LogProfile signal;
         synchronized(handoff){generation=epoch;opts=options;signal=profile;}
         boolean queued=false;
         try{
-            if(ready||!downsample(p010,width,height,sampled))return;
+            if(signal!=encoded||ready||!downsample(p010,width,height,sampled))return;
+            // The camera owns raw. Read it synchronously while the Image is alive. The
+            // display worker receives a separate 640x360 bit mask, never the Image.
+            final boolean checkRaw=(opts&255)==RAW_ZEBRA;
+            final int channels=checkRaw&&raw!=null&&raw.isDirect()&&black!=null&&black.length==4&&
+                    (cropY+6L*H-1)*rawStride+2L*(cropX+6L*W)<=raw.remaining()?
+                    rawClip(raw,raw.position(),rawStride,cropX,cropY,cfa,white,
+                            black[0],black[1],black[2],black[3],RAW_PERCENT,rawMask):-1;
             DISPLAY.execute(()->{
                 try{
                     if(generation!=epoch)return;
                     if(!convert(sampled,pixels,Cube.get(signal,(opts&LOOK_MASK)>>8),
-                            (opts&WAVE)!=0?scope:null,opts&255))return;
+                            (opts&WAVE)!=0?scope:null,checkRaw?0:opts&255,channels>=0?rawMask:null,signal==LogProfile.RFLOG))return;
                     synchronized(handoff){
                         if(generation!=epoch)return;
-                        pendingOptions=opts;
+                        pendingOptions=opts;pendingChannels=channels;
                         ready=true;
                     }
                     postInvalidateOnAnimation();
@@ -361,7 +418,7 @@ public final class LogMonitor extends View {
         if(ready){
             if(frame==null)frame=Bitmap.createBitmap(W,H,Bitmap.Config.ARGB_8888);
             pixels.rewind();frame.copyPixelsFromBuffer(pixels);
-            shownOptions=pendingOptions;
+            shownOptions=pendingOptions;shownChannels=pendingChannels;
             if((shownOptions&WAVE)!=0){
                 if(trace==null)trace=Bitmap.createBitmap(SW,SH,Bitmap.Config.ARGB_8888);
                 scope.rewind();trace.copyPixelsFromBuffer(scope);
@@ -385,7 +442,33 @@ public final class LogMonitor extends View {
             }
         }
         if((shownOptions&options&WAVE)!=0&&trace!=null)drawWave(c,left,bottom,right-left,bottom-top);
+        if((shownOptions&255)==RAW_ZEBRA&&(options&255)==RAW_ZEBRA)
+            drawRawChannels(c,right,top,right-left,bottom-top);
         drawFocus(c,w,h);
+    }
+    private static final String[] CHANNELS={"R","G","B"};
+    private static final int[] CHANNEL_INK={0xffff5555,0xff45e887,0xff61a8ff};
+    private void drawRawChannels(Canvas c,float right,float top,float span,float height){
+        if(height<132*dp||span<112*dp)return;
+        float x=right-104*dp,y=top+49*dp;
+        ink.setStyle(Paint.Style.FILL);ink.setColor(0xda0a0e11);
+        c.drawRoundRect(x,y,x+96*dp,y+21*dp,5*dp,5*dp,ink);
+        ink.setTextAlign(Paint.Align.CENTER);ink.setTextSize(10*dp);
+        ink.setColor(0xffeceff3);
+        if(shownChannels<0){
+            c.drawText("RAW 无数据",x+48*dp,y+14*dp,ink);return;
+        }
+        c.drawText("RAW "+RAW_PERCENT+"%",x+27*dp,y+14*dp,ink);
+        for(int i=0;i<3;i++){
+            float cx=x+(59+14*i)*dp;
+            boolean hot=(shownChannels&(1<<i))!=0;
+            if(hot){
+                ink.setColor(CHANNEL_INK[i]);
+                c.drawRoundRect(cx-6*dp,y+3*dp,cx+6*dp,y+18*dp,2*dp,2*dp,ink);
+            }
+            ink.setColor(hot?0xff0a0e11:0xff9da3aa);
+            c.drawText(CHANNELS[i],cx,y+14*dp,ink);
+        }
     }
     private void drawWave(Canvas c,float l,float bottom,float span,float height){
         float width=Math.min(span*.50f,166*dp),boxH=Math.min(height*.215f,94*dp);
@@ -411,7 +494,7 @@ public final class LogMonitor extends View {
         scopeBox.set(left,top,right,base);
         c.drawBitmap(trace,null,scopeBox,filter);
         int zebra=shownOptions&255;
-        if(zebra>0){
+        if(zebra>0&&zebra<=100){
             float z=base-(base-top)*zebra*.01f;
             ink.setColor(0xcaffcf70);ink.setStrokeWidth(Math.max(1f,.75f*dp));
             c.drawLine(left,z,right,z,ink);

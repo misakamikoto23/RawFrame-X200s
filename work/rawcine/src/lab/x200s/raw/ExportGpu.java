@@ -31,8 +31,13 @@ final class ExportGpu implements AutoCloseable {
         "uniform highp usampler2D planeY,planeUV;"+
         "float yAt(ivec2 p){return float(texelFetch(planeY,p,0).r>>6u);}"+
         "vec2 uvAt(ivec2 p){return vec2(texelFetch(planeUV,p/2,0).rg>>6u);}"+
-        "vec3 sourceRGB(ivec2 p){float y=yAt(p);vec2 uv=uvAt(p)-512.;"+
+        "vec3 sourceRGB(ivec2 p){float y=yAt(p);vec2 uv=uvAt(p)-512.;";
+    private static final String DIRECT_709=
         "return vec3(y+1.5748*uv.y,y-.1873242729306488*uv.x-.4681242729306488*uv.y,y+1.8556*uv.x)/1023.;}";
+    // BT.2020 non-constant luminance (matrix_coefficients 9). This only
+    // unpacks Log RGB; the LUT handles RF-Log decoding + gamut conversion.
+    private static final String DIRECT_2020=
+        "return vec3(y+1.4746*uv.y,y-.1645531268436578*uv.x-.5713531268436577*uv.y,y+1.8814*uv.x)/1023.;}";
     // glReadPixels row zero becomes the top scan line of the output codec
     // buffer. Start from the top of GL's image, then apply the producer's
     // complete crop/flip transform. MediaCodec handles YUV to RGB for OES.
@@ -43,6 +48,7 @@ final class ExportGpu implements AutoCloseable {
     private static final String APPLY=
         "vec3 resultAt(ivec2 p){vec3 rgb=clamp(sourceRGB(p),0.,1.);"+
         "return texture(cube,(rgb*(1023./32.)+.5)/33.).rgb;}";
+    // Every baked LUT deliverable uses full-range BT.709 SDR, including RF-Log sources.
     private static final String PACK=
         "float luma(vec3 v){return dot(v,vec3(.2126,.7152,.0722));}"+
         "void main(){ivec2 p=ivec2(gl_FragCoord.xy);p.x*=2;"+
@@ -56,7 +62,7 @@ final class ExportGpu implements AutoCloseable {
 
     private final Thread owner=Thread.currentThread();
     private final int w,h,frameBytes;
-    private final boolean apply;
+    private final boolean apply,bt2020;
     private final int[] tex=new int[5],fb=new int[1];
     private final float[] matrix=new float[16];
     private final Semaphore available=new Semaphore(0);
@@ -71,11 +77,11 @@ final class ExportGpu implements AutoCloseable {
     private long frameTime;
     private int color;
 
-    ExportGpu(int width,int height,LogProfile profile,int look)throws Exception{
+    ExportGpu(int width,int height,LogProfile profile,int look,int evTenths,boolean bt2020)throws Exception{
         if(width<2||height<2||((width|height)&1)!=0||
             (long)width*height>Integer.MAX_VALUE/3||ByteOrder.nativeOrder()!=ByteOrder.LITTLE_ENDIAN)
             throw new IllegalArgumentException("无效的 P010 尺寸或字节序");
-        w=width;h=height;frameBytes=w*h*3;apply=look!=0;
+        w=width;h=height;frameBytes=w*h*3;apply=look!=0;this.bt2020=bt2020;
         try{
             initEgl();
             glGenTextures(tex.length,tex,0);
@@ -87,7 +93,7 @@ final class ExportGpu implements AutoCloseable {
                 throw new IllegalStateException("无法创建 10 位输出缓冲");
             glViewport(0,0,w/2,h*3/2);glDisable(GL_BLEND);glDisable(GL_DITHER);
             if(apply){
-                FloatBuffer lut=LogMonitor.exportLut(profile,look);
+                FloatBuffer lut=LogMonitor.exportLut(profile,look,evTenths);
                 if(lut==null||!lut.isDirect()||lut.order()!=ByteOrder.nativeOrder()||lut.remaining()<33*33*33*4)
                     throw new IllegalArgumentException("缺少浮点 LUT 数据");
                 // Half-float textures support linear filtering in core ES 3.0.
@@ -139,7 +145,7 @@ final class ExportGpu implements AutoCloseable {
     }
     private int createProgram(boolean external){
         String src="#version 300 es\n"+(external?"#extension GL_OES_EGL_image_external_essl3 : require\n":"")+
-            HEAD+(external?OES:DIRECT)+(apply?APPLY+PACK:external?
+            HEAD+(external?OES:DIRECT+(bt2020?DIRECT_2020:DIRECT_709))+(apply?APPLY+PACK:external?
                 "vec3 resultAt(ivec2 p){return sourceRGB(p);}"+PACK:COPY);
         int vs=shader(GL_VERTEX_SHADER,VS),fs=shader(GL_FRAGMENT_SHADER,src);
         int pr=glCreateProgram();glAttachShader(pr,vs);glAttachShader(pr,fs);glLinkProgram(pr);
@@ -207,8 +213,11 @@ final class ExportGpu implements AutoCloseable {
         texture.updateTexImage();texture.getTransformMatrix(matrix);
         frameTime=texture.getTimestamp();color=texture.getDataSpace();
         int standard=DataSpace.getStandard(color),range=DataSpace.getRange(color);
-        if((standard!=0&&standard!=DataSpace.STANDARD_BT709)||(range!=0&&range!=DataSpace.RANGE_FULL))
-            throw new IllegalStateException("解码 Surface 标记不符合全范围 BT.709，DataSpace="+color);
+        // OES has already performed Y'CbCr conversion. RF-Log needs an explicit
+        // BT.2020 full-range Surface here; guessing 709 would leave a color cast.
+        if(bt2020?(standard!=DataSpace.STANDARD_BT2020||range!=DataSpace.RANGE_FULL):
+                ((standard!=0&&standard!=DataSpace.STANDARD_BT709)||(range!=0&&range!=DataSpace.RANGE_FULL)))
+            throw new IllegalStateException("解码 Surface 未确认全范围 "+(bt2020?"BT.2020":"BT.709")+"，DataSpace="+color);
         glUniformMatrix4fv(transformLoc,1,false,matrix,0);check("更新解码帧");
         read(dst);
     }

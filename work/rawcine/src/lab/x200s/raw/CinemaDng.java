@@ -90,7 +90,7 @@ final class CinemaDng {
         if(!jpeg)longs(273,HEADER);
         shorts(274,orient);shorts(277,1);
         if(!jpeg){longs(278,H);longs(279,bank.payload);}
-        shorts(284,1);ascii(305,"RawFrame 1.5.1");ascii(306,time);
+        shorts(284,1);ascii(305,"RawFrame 1.15.0");ascii(306,time);
         if(jpeg){
             longs(322,W);longs(323,PixelCodec.TILE_H);
             longs(324,bank.offsets);longs(325,bank.counts);
@@ -126,15 +126,19 @@ final class CinemaDng {
         longs(50829,active.top,active.left,active.bottom,active.right);
         matrix(50964,info.get(SENSOR_FORWARD_MATRIX1));
         if(dual)matrix(50965,info.get(SENSOR_FORWARD_MATRIX2));
-        int sec=frame/fps;
-        bytes(51043,bcd(frame%fps),bcd(sec%60),bcd(sec/60%60),bcd(sec/3600%24),0,0,0,0);
-        tag(51044,10,1,le(8).putInt(fps).putInt(1).array());ascii(51081,reel);
+        // Variable-rate still bursts carry sensor timings in frames.csv instead of movie timecode.
+        if(fps>0){
+            int sec=frame/fps;
+            bytes(51043,bcd(frame%fps),bcd(sec%60),bcd(sec/60%60),bcd(sec/3600%24),0,0,0,0);
+            tag(51044,10,1,le(8).putInt(fps).putInt(1).array());
+        }
+        ascii(51081,reel);
         finish();
         start(EXIF);
         Long ns=result.get(CaptureResult.SENSOR_EXPOSURE_TIME);
         Integer iso=result.get(CaptureResult.SENSOR_SENSITIVITY);
         Float f=result.get(CaptureResult.LENS_APERTURE),mm=result.get(CaptureResult.LENS_FOCAL_LENGTH);
-        if(ns==null||ns<1||ns>Integer.MAX_VALUE||iso==null||iso<1)
+        if(ns==null||ns<1||ns>0xffffffffL||iso==null||iso<1)
             throw new IllegalArgumentException("缺少逐帧曝光数据");
         ratio(33434,ns.intValue(),1000000000);
         if(f!=null&&f>0)ratio(33437,Math.round(f*1000),1000);

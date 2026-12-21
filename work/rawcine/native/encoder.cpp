@@ -48,6 +48,7 @@ extern "C" __declspec(dllexport) int rawblock(int mode,const uint16_t* src,int s
 #else
 #include <jni.h>
 #include "monitor.h"
+#include "shift_jni.h"
 extern "C" JNIEXPORT jint JNICALL Java_lab_x200s_raw_PixelCodec_block(JNIEnv* env,jclass,jint mode,jobject input,jint strideBytes,jint index,jobject output,jobject tmp){
     constexpr int w=4096,h=256;
     if(index<0||index>=12||strideBytes<w*2||strideBytes>65536||(strideBytes&1)||

@@ -3,6 +3,7 @@ import csv
 import os
 from pathlib import Path
 import secrets
+import argparse
 import subprocess
 import tempfile
 import zipfile
@@ -78,13 +79,16 @@ def compile_native(tmp):
     return out
 
 def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--portable-only", action="store_true", help="Omit the arm64 X200s library for other ABIs")
+    args=parser.parse_args()
     for tool in (JAVA, JAVAC, KEYTOOL, AAPT, ALIGN, D8, SIGNER, PLATFORM):
         if not tool.is_file():
             raise FileNotFoundError(f"{tool} missing. Check JAVA_HOME and ANDROID_HOME.")
     BUILD.mkdir(exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="run-", dir=BUILD))
     print("Working directory:", tmp, flush=True)
-    native = compile_native(tmp)
+    native = None if args.portable_only else compile_native(tmp)
     generated, classes, dex = (tmp / name for name in ("gen", "classes", "dex"))
     for directory in (generated, classes, dex):
         directory.mkdir()
@@ -99,12 +103,13 @@ def main():
     with zipfile.ZipFile(jar, "w") as archive:
         for p in sorted(classes.rglob("*.class")):
             archive.write(p, p.relative_to(classes).as_posix())
-    run(JAVA, "-cp", D8, "com.android.tools.r8.D8", "--min-api", "33",
+    run(JAVA, "-cp", D8, "com.android.tools.r8.D8", "--min-api", "30",
         "--lib", PLATFORM, "--output", dex, jar)
     if not (dex / "classes.dex").is_file():
         raise RuntimeError("D8 did not produce classes.dex")
     with zipfile.ZipFile(raw, "a") as archive:
-        archive.write(native,"lib/arm64-v8a/librawcodec.so",compress_type=zipfile.ZIP_DEFLATED)
+        if native:
+            archive.write(native,"lib/arm64-v8a/librawcodec.so",compress_type=zipfile.ZIP_DEFLATED)
         for p in sorted(dex.glob("classes*.dex")):
             archive.write(p, p.name, compress_type=zipfile.ZIP_DEFLATED)
     aligned, signed = tmp / "aligned.zip", tmp / "verified.zip"
@@ -113,9 +118,9 @@ def main():
     run(JAVA, "-jar", SIGNER, "sign", "--ks", store, "--ks-type", "PKCS12",
         "--ks-key-alias", "probe", "--ks-pass", passfile,
         "--v4-signing-enabled", "false", "--out", signed, aligned)
-    run(JAVA, "-jar", SIGNER, "verify", "--verbose", "--min-sdk-version", "33", signed)
+    run(JAVA, "-jar", SIGNER, "verify", "--verbose", "--min-sdk-version", "30", signed)
     run(ALIGN, "-c", "-p", "4", signed)
-    final = BUILD / "RawFrame.apk"
+    final = BUILD / ("RawFrame-portable.apk" if args.portable_only else "RawFrame.apk")
     os.replace(signed, final)
     print("Verified debug APK:", final)
 

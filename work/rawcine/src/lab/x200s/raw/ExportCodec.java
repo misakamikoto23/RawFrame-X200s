@@ -38,7 +38,7 @@ final class ExportCodec {
     private final ArrayList<Long> pts=new ArrayList<>();
     private final MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
     private int rotation, fps, frames, advertised, color, yStride, uvStride, dataSpace;
-    private boolean srcLow, dstLow, imageLayout;
+    private boolean srcLow, dstLow, imageLayout, bt2020;
     private long duration, surfaceBase, last=-1;
     private String decoderName;
     private ByteBuffer uvCopy;
@@ -49,7 +49,7 @@ final class ExportCodec {
     }
 
     static JSONObject run(FileDescriptor input, FileDescriptor output, LogProfile profile,
-                          int look, boolean surfaceMode, Progress progress) throws Exception {
+                          int look, int evTenths, boolean surfaceMode, Progress progress) throws Exception {
         // LogMonitor.exportLut owns the upper bound as styles are added.
         if (profile==null || look<1) throw new IOException("请选择有效的 Log 曲线和还原风格");
         if (input==null || output==null || !input.valid() || !output.valid())
@@ -60,27 +60,36 @@ final class ExportCodec {
         MediaExtractor ex=new MediaExtractor();
         try {
             ex.setDataSource(input);
-            return new ExportCodec(surfaceMode,progress).transcode(ex,output,profile,look);
+            return new ExportCodec(surfaceMode,progress).transcode(ex,output,profile,look,evTenths);
         } finally { ex.release(); }
     }
 
-    private MediaFormat source(MediaExtractor ex) throws IOException {
+    private MediaFormat source(MediaExtractor ex,LogProfile profile) throws IOException {
         if (ex.getTrackCount()!=1) throw new IOException("仅支持原帧单视频轨 Log 原片");
         MediaFormat f=ex.getTrackFormat(0);
         ByteBuffer csd=f.getByteBuffer("csd-0");
         if (!MIMETYPE_VIDEO_HEVC.equals(f.getString(KEY_MIME)) || csd==null ||
                 f.getInteger(KEY_WIDTH,0)!=W || f.getInteger(KEY_HEIGHT,0)!=H ||
                 f.getInteger(KEY_PROFILE,MAIN10)!=MAIN10 || f.getInteger(KEY_COLOR_TRANSFER,0)!=0 ||
-                f.getInteger(KEY_COLOR_STANDARD,0)!=COLOR_STANDARD_BT709 ||
                 f.getInteger(KEY_COLOR_RANGE,0)!=COLOR_RANGE_FULL)
             throw new IOException("仅支持原帧 3840×2160 全范围 Main10 Log 原片");
         LogEncoder.Sps s;
         try { s=new LogEncoder.Sps(csd.duplicate()); }
         catch (IllegalArgumentException e) { throw new IOException("无法核对原片 HEVC SPS",e); }
         if (s.width!=W || s.height!=H || s.profile!=2 || s.luma!=10 || s.chroma!=10 ||
-                s.chromaFormat!=1 || !s.vuiParsed || s.matrix!=1 || s.primaries!=1 ||
+                s.chromaFormat!=1 || !s.vuiParsed || (s.matrix!=1 && s.matrix!=9) || s.primaries!=s.matrix ||
                 s.fullRange!=1 || s.transfer!=2)
             throw new IOException("原片 SPS 与全范围 10 位 4:2:0 Log 不符");
+        // SPS controls the inverse Y'CbCr matrix. The selected Log profile only
+        // controls the subsequent RGB LUT. Never substitute HDR10/HLG for Log.
+        bt2020=s.matrix==9;
+        int sourceStandard=bt2020?COLOR_STANDARD_BT2020:COLOR_STANDARD_BT709;
+        int standard=f.getInteger(KEY_COLOR_STANDARD,0);
+        if (standard!=0 && standard!=sourceStandard)
+            throw new IOException("原片封装与 HEVC 色彩矩阵不一致");
+        if (bt2020!=(profile==LogProfile.RFLOG))
+            throw new IOException(bt2020?"此原片使用 BT.2020，请选择 RF-Log":"RF-Log 需要 BT.2020 原片，请核对所选曲线");
+        f.setInteger(KEY_COLOR_STANDARD,sourceStandard);
         rotation=f.getInteger(KEY_ROTATION,0);
         duration=f.getLong(KEY_DURATION,0);
         advertised=f.getNumber("frame-count",0).intValue();
@@ -129,7 +138,7 @@ final class ExportCodec {
         if (w<W || h<H || f.getInteger(KEY_CROP_LEFT,0)!=0 || f.getInteger(KEY_CROP_TOP,0)!=0 ||
                 f.getInteger(KEY_CROP_RIGHT,w-1)!=W-1 || f.getInteger(KEY_CROP_BOTTOM,h-1)!=H-1 ||
                 f.getInteger(KEY_ROTATION,0)!=0 || (range!=0 && range!=COLOR_RANGE_FULL) ||
-                (standard!=0 && standard!=COLOR_STANDARD_BT709) ||
+                (standard!=0 && standard!=(bt2020?COLOR_STANDARD_BT2020:COLOR_STANDARD_BT709)) ||
                 (transfer!=0 && transfer!=COLOR_TRANSFER_SDR_VIDEO))
             throw new IOException("解码后尺寸、颜色标记或方向改变 "+f);
         color=f.getInteger(KEY_COLOR_FORMAT,0);
@@ -212,7 +221,8 @@ final class ExportCodec {
                 throw new IOException("未取得原始 4K P010 解码平面");
             try { dataSpace=image.getDataSpace(); } catch (UnsupportedOperationException ignored) {}
             int std=DataSpace.getStandard(dataSpace), range=DataSpace.getRange(dataSpace);
-            if ((std!=0 && std!=DataSpace.STANDARD_BT709) || (range!=0 && range!=DataSpace.RANGE_FULL))
+            int expected=bt2020?DataSpace.STANDARD_BT2020:DataSpace.STANDARD_BT709;
+            if ((std!=0 && std!=expected) || (range!=0 && range!=DataSpace.RANGE_FULL))
                 throw new IOException("P010 色彩空间与原片不符 "+dataSpace);
             imageLayout=true;
             yStride=p[0].getRowStride(); uvStride=p[1].getRowStride();
@@ -289,10 +299,10 @@ final class ExportCodec {
     }
 
     private JSONObject transcode(MediaExtractor ex, FileDescriptor output, LogProfile profile,
-                                 int look) throws Exception {
-        MediaFormat input=source(ex);
+                                 int look,int evTenths) throws Exception {
+        MediaFormat input=source(ex,profile);
         notifyProgress();
-        try (ExportGpu gpu=new ExportGpu(W,H,profile,look);
+        try (ExportGpu gpu=new ExportGpu(W,H,profile,look,evTenths,bt2020);
              LogEncoder enc=LogEncoder.forExport(W,H,fps)) {
             enc.startFile(output,rotation);
             MediaCodec dec=open(input,gpu);
@@ -312,6 +322,7 @@ final class ExportCodec {
                 .put("frames",frames).put("rotation",rotation).put("width",W).put("height",H)
                 .put("durationUs",duration).put("spanUs",last).put("fps",(frames-1)*1e6/last)
                 .put("targetFps",fps).put("mode",surface?"OES":"P010").put("decoder",decoderName)
+                .put("inputSpsMatrix",bt2020?9:1)
                 .put("colorFormat",color).put("dataSpace",dataSpace).put("imageLayout",imageLayout)
                 .put("yStride",yStride).put("uvStride",uvStride).put("sourceLowBits",srcLow)
                 .put("inputPrecisionVerified",!surface && srcLow).put("renderedLowBits",dstLow)

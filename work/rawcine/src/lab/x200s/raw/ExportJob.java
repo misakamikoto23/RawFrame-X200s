@@ -94,9 +94,11 @@ final class ExportJob {
            !(tr==1||tr==6||tr==14||tr==15))throw new IOException("导出不是预期的全范围 10 位 SDR 视频");
     }
     // In synthetic mode the new row stays pending throughout and is removed before returning.
-    String run(Uri source,LogProfile profile,int look,boolean synthetic)throws Exception{
+    String run(Uri source,LogProfile profile,int look,int evTenths,boolean synthetic)throws Exception{
         if(look<1||look>=LookCatalog.NAMES.length)throw new IOException("请先选一种 LUT");
+        if(evTenths!=LookCatalog.clampEv(evTenths))throw new IOException("曝光补偿超出范围");
         if(!running.compareAndSet(false,true))throw new IOException("另一项导出仍在处理");
+        if(!RawHistory.beginWrite()){running.set(false);throw new IOException("请等待清理完成");}
         long start=SystemClock.elapsedRealtime();
         try{
             guard();
@@ -104,8 +106,9 @@ final class ExportJob {
                 throw new IOException("请从原帧素材列表选择原片");
             String name=(synthetic?"RFLUTTEST_":"RFLOOK_")+
                 new SimpleDateFormat("yyyyMMdd_HHmmss_SSS",Locale.US).format(new Date())+"_"+
-                profile.name()+"_"+LookCatalog.token(look)+".mp4";
-            report.put("name",name).put("look",look).put("profile",profile.name()).put("synthetic",synthetic);
+                profile.name()+"_"+LookCatalog.token(look)+"_EV"+LookCatalog.evText(evTenths)+".mp4";
+            report.put("name",name).put("look",look).put("profile",profile.name())
+                    .put("evTenths",evTenths).put("synthetic",synthetic);
             observer.update(0,"正在准备 4K 10 位副本");
             for(int mode=0;mode<2;mode++){
                 guard();
@@ -117,7 +120,7 @@ final class ExportJob {
                     try(ParcelFileDescriptor in=cr.openFileDescriptor(source,"r");
                         ParcelFileDescriptor out=cr.openFileDescriptor(dest,"rw")){
                         if(in==null||out==null)throw new IOException("无法打开相册文件");
-                        result=ExportCodec.run(in.getFileDescriptor(),out.getFileDescriptor(),profile,look,mode!=0,this::tick);
+                        result=ExportCodec.run(in.getFileDescriptor(),out.getFileDescriptor(),profile,look,evTenths,mode!=0,this::tick);
                     }catch(Exception ex){
                         guard();
                         if(mode==1||last>1||ex instanceof InterruptedIOException)throw ex;
@@ -125,7 +128,7 @@ final class ExportJob {
                         observer.update(0,"正在切换硬件解码方式");last=-1;continue;
                     }
                     guard();
-                    for(String key:new String[]{"frames","rotation","durationUs","spanUs","mode","targetFps","valid","decoder","imageLayout","colorFormat","dataSpace","yStride","uvStride","sourceLowBits","renderedLowBits","inputPrecisionVerified","ptsVerified"})
+                    for(String key:new String[]{"frames","rotation","durationUs","spanUs","mode","targetFps","valid","decoder","imageLayout","colorFormat","dataSpace","yStride","uvStride","sourceLowBits","renderedLowBits","inputPrecisionVerified","ptsVerified","inputSpsMatrix"})
                         report.put(key,result.opt(key));
                     observer.update(97,"正在核对帧数、方向和 10 位码流");
                     try(ParcelFileDescriptor in=cr.openFileDescriptor(dest,"r")){
@@ -136,7 +139,7 @@ final class ExportJob {
                     }
                     guard();
                     if(testing){
-                        report.put("ramp",ExportProbe.sample(app,dest,profile,look));
+                        report.put("ramp",ExportProbe.sample(app,dest,profile,look,evTenths));
                     }else{
                         observer.update(99,"正在保存到相册");
                         ContentValues done=new ContentValues();done.put(MediaStore.MediaColumns.IS_PENDING,0);
@@ -158,7 +161,7 @@ final class ExportJob {
         }catch(Exception ex){
             report.put("error",msg(ex));throw ex;
         }finally{
-            running.set(false);
+            RawHistory.endWrite();running.set(false);
             report.put("wallMs",SystemClock.elapsedRealtime()-start);
         }
     }

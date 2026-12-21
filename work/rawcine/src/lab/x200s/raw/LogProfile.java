@@ -16,7 +16,11 @@ enum LogProfile {
         new double[]{1.8065758837,-.6956972741,-.1108786096,-.1700903431,1.3059552161,-.1358648730,-.0252057840,-.1544683294,1.1796741134}),
     LOGC3("LogC3","ARRI Wide Gamut 3",400,572,
         new double[]{.6313210225,.2708007273,.0978782502,.0368199337,.7930369660,.1701431002,.0173697319,.1487891849,.8338410832},
-        new double[]{1.6175234363,-.5372866222,-.0802368141,-.0705727409,1.3346130623,-.2640403214,-.0211017280,-.2269538752,1.2480556033});
+        new double[]{1.6175234363,-.5372866222,-.0802368141,-.0705727409,1.3346130623,-.2640403214,-.0211017280,-.2269538752,1.2480556033}),
+    // Appended to preserve the indices of existing camera preferences.
+    RFLOG("RF-Log","BT.2020",401,659,
+        new double[]{.627403895935,.329283038378,.043313065687,.069097289358,.919540395075,.011362315566,.016391438875,.088013307877,.895595253248},
+        new double[]{1.660491002108,-.587641138789,-.072849863320,-.124550474522,1.132899897126,-.008349422604,-.018150763355,-.100578898008,1.118729661363});
 
     final String label,gamut;
     final double[] matrix,inverseMatrix;
@@ -27,10 +31,15 @@ enum LogProfile {
     }
     int grayPct(){return Math.round(gray*100f/1023f);}
     int whitePct(){return Math.round(white*100f/1023f);}
-    String description(){return label+"   ·   "+(this==LOGC3?"AWG3   EI 800":gamut);}
+    String description(){return label+"   ·   "+(this==LOGC3?"AWG3   EI 800":this==RFLOG?"BT.2020   v1":gamut);}
     double decode(double code10){
         double y=code10/1023.;
         switch(this){
+            case RFLOG:
+                // RF-Log v1. A tangent below black keeps small negative
+                // channel values from the camera transform reversible.
+                return code10<64?(code10-64)*.03*Math.log(2)/120
+                        :.03*Math.expm1((code10-64)*Math.log(2)/120);
             case SLOG2:
                 double t=(code10-64)/876.;
                 return .9*219/155*(t<.030001222851889303?(t-.030001222851889303)/5:

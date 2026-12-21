@@ -3,7 +3,9 @@ package lab.x200s.raw;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.*;
+import android.content.res.ColorStateList;
 import android.graphics.*;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaMetadataRetriever;
 import android.media.MediaPlayer;
@@ -20,19 +22,22 @@ public final class PlaybackActivity extends Activity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private LinearLayout root,header,panel;
     private FrameLayout stage;
-    private TextView status,curve,play,clock,toggle;
+    private TextView status,curve,play,clock,toggle,evValue,resetEv;
     private final TextView[] keys=new TextView[NAMES.length];
     private HorizontalScrollView styles;
-    private SeekBar seek;
+    private SeekBar seek,exposure;
     private Uri clip;
     private String name;
     private SharedPreferences prefs;
     private PlaybackView video;
     private MediaPlayer player;
     private LogProfile profile;
-    private int look,prior=1,pos,duration,token;
+    private int look,prior=LookCatalog.STANDARD_709,pos,duration,token;
+    private int evTenths,storedEv;
+    private boolean draggingEv;
     private boolean resumed,prepared,playing=true,seeking,ended,failed,chrome=true;
     private boolean layoutCheck;
+    private boolean tagPending,profileChosen;
     private float aspect;
     private ExportJob export;
     private AlertDialog exporting;
@@ -68,11 +73,16 @@ public final class PlaybackActivity extends Activity {
         String key=name.toUpperCase(Locale.ROOT);
         profile=LogProfile.SLOG3;
         for(LogProfile p:LogProfile.values())if(key.contains("_"+p.name()+"_"))profile=p;
-        int chosen=layoutCheck?13:prefs.getInt(name,getIntent().getIntExtra("look",1));
-        look=chosen>0&&chosen<NAMES.length?chosen:1;
+        int chosen=layoutCheck?LookCatalog.STANDARD_709:
+                prefs.getInt(name,getIntent().getIntExtra("look",LookCatalog.STANDARD_709));
+        look=chosen>0&&chosen<NAMES.length?chosen:LookCatalog.STANDARD_709;
+        storedEv=evTenths=layoutCheck?7:LookCatalog.clampEv(prefs.getInt("ev10:"+name,0));
         if(saved!=null){
             pos=saved.getInt("time",0);playing=saved.getBoolean("playing",true);
             look=saved.getInt("look",look);profile=LogProfile.values()[saved.getInt("profile",profile.ordinal())];
+            prior=saved.getInt("prior",prior);
+            evTenths=LookCatalog.clampEv(saved.getInt("evTenths",evTenths));
+            profileChosen=saved.getBoolean("profileChosen",false);
         }
         if(look>0)prior=look;
         root=line();root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);
@@ -92,9 +102,11 @@ public final class PlaybackActivity extends Activity {
         status=label("正在打开影片…",14,WHITE);status.setSingleLine(false);status.setPadding(dp(20),0,dp(20),0);
         stage.addView(status,new FrameLayout.LayoutParams(M,W,Gravity.CENTER));
         panel=line();panel.setOrientation(LinearLayout.VERTICAL);item(root,panel,M,W,0);
-        LinearLayout transport=line();item(panel,transport,M,dp(48),0);
+        LinearLayout tools=line();tools.setOrientation(LinearLayout.VERTICAL);item(panel,tools,M,W,0);
+        LinearLayout transport=line();item(tools,transport,M,dp(48),0);
         play=button(transport,"暂停",52,v->togglePlay());
         seek=new SeekBar(this);item(transport,seek,0,M,1);seek.setEnabled(false);seek.setMax(1);
+        seek.setContentDescription("播放进度");
         clock=label("00:00 / 00:00",11,WHITE);item(transport,clock,W,M,0);clock.setPadding(0,0,dp(12),0);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar b){seeking=true;}
@@ -108,6 +120,17 @@ public final class PlaybackActivity extends Activity {
                 }
             }
         });
+        LinearLayout adjust=exposureRow();item(tools,adjust,M,dp(48),0);
+        // In landscape put both sliders beside each other. Use the post-inset
+        // width: a cutout or a split window can remove much of the usable area.
+        tools.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            boolean wide=r-l>=dp(576);
+            int direction=wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL;
+            if(tools.getOrientation()==direction)return;
+            tools.setOrientation(direction);
+            for(View row:new View[]{transport,adjust})
+                row.setLayoutParams(new LinearLayout.LayoutParams(wide?0:M,dp(48),wide?1:0));
+        });
         LinearLayout strip=line();item(panel,strip,M,dp(56),0);
         styles=new HorizontalScrollView(this);styles.setHorizontalScrollBarEnabled(false);item(strip,styles,0,M,1);
         LinearLayout row=line();row.setPadding(dp(5),0,dp(5),0);styles.addView(row,new FrameLayout.LayoutParams(W,M));
@@ -118,7 +141,7 @@ public final class PlaybackActivity extends Activity {
             swatch.setCornerRadius(dp(4));swatch.setBounds(0,0,dp(19),dp(24));
             k.setCompoundDrawables(swatch,null,null,null);k.setCompoundDrawablePadding(dp(6));
             k.setPadding(dp(9),0,dp(10),0);k.setOnClickListener(v->select(id,true));
-            LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(W,dp(42));
+            LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(W,dp(48));
             a.setMargins(dp(3),0,dp(3),0);row.addView(k,a);
         }
         toggle=button(strip,"灰片",53,v->select(look==0?prior:0,true));
@@ -129,7 +152,18 @@ public final class PlaybackActivity extends Activity {
             LayoutCheck.begin(this,root,header,save,panel,stage,status);
             return;
         }
+        tagPending=true;
         new Thread(()->{
+            LogProfile tagged=LogTags.read(getContentResolver(),clip);
+            ui.post(()->{
+                if(isFinishing()||isDestroyed())return;
+                if(!profileChosen&&tagged!=null){
+                    profile=tagged;select(look,false);
+                    curve.setContentDescription("已从 MP4 读取 "+profile.description()+"，点按调整");
+                }
+                tagPending=false;
+                if(resumed&&video==null&&export==null)startVideo();
+            });
             try(MediaMetadataRetriever m=new MediaMetadataRetriever()){
                 m.setDataSource(this,clip);
                 int w=Integer.parseInt(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
@@ -143,13 +177,81 @@ public final class PlaybackActivity extends Activity {
             }catch(Exception ignored){}
         },"Clip dimensions").start();
     }
+    /** Draw a bipolar scale under a real SeekBar thumb. Native touch, keyboard
+     * and accessibility interaction stay intact. Tick spacing is one stop. */
+    private final class ExposureBar extends SeekBar {
+        private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+        ExposureBar(){
+            super(PlaybackActivity.this);
+            setLayoutDirection(LAYOUT_DIRECTION_LTR);
+            setMin(LookCatalog.EV_MIN);setMax(LookCatalog.EV_MAX);setKeyProgressIncrement(1);
+            setPadding(dp(14),0,dp(14),0);
+            setProgressDrawable(new ColorDrawable(Color.TRANSPARENT));
+            setThumbTintList(ColorStateList.valueOf(AMBER));
+            ink.setStrokeCap(Paint.Cap.ROUND);
+        }
+        @Override protected void onDraw(Canvas canvas){
+            float x=getPaddingLeft(),end=getWidth()-getPaddingRight(),y=getHeight()*.5f;
+            float step=(end-x)/(getMax()-getMin()),center=x-getMin()*step;
+            ink.setStrokeWidth(dp(2));ink.setColor(0xff4d5058);
+            canvas.drawLine(x,y,end,y,ink);
+            ink.setColor(0xff90949c);
+            for(int i=getMin();i<=getMax();i+=10){
+                float u=center+i*step,h=dp(i==0?6:3);
+                canvas.drawLine(u,y-h,u,y+h,ink);
+            }
+            ink.setColor(AMBER);
+            canvas.drawLine(center,y,center+getProgress()*step,y,ink);
+            super.onDraw(canvas);
+        }
+    }
+    private LinearLayout exposureRow(){
+        LinearLayout row=line();
+        evValue=label("",13,WHITE);
+        evValue.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        item(row,evValue,dp(74),M,0);
+        exposure=new ExposureBar();item(row,exposure,0,M,1);
+        exposure.setContentDescription("回放与导出曝光补偿");
+        resetEv=button(row,"归零",53,v->{setExposure(0);rememberExposure();});
+        resetEv.setContentDescription("曝光补偿归零");
+        exposure.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            @Override public void onStartTrackingTouch(SeekBar bar){draggingEv=true;}
+            @Override public void onProgressChanged(SeekBar bar,int value,boolean user){
+                if(!user||look==0)return;
+                setExposure(value);
+                if(!draggingEv)rememberExposure();
+            }
+            @Override public void onStopTrackingTouch(SeekBar bar){
+                draggingEv=false;rememberExposure();
+            }
+        });
+        return row;
+    }
+    private void rememberExposure(){
+        if(layoutCheck||evTenths==storedEv||prefs==null)return;
+        prefs.edit().putInt("ev10:"+name,evTenths).apply();
+        storedEv=evTenths;
+    }
+    private void setExposure(int value){
+        evTenths=LookCatalog.clampEv(value);
+        boolean active=look!=0;
+        int applied=active?evTenths:0;
+        String text=active?LookCatalog.evText(applied)+" EV":"EV 关闭";
+        evValue.setText(text);evValue.setTextColor(!active?SOFT:applied==0?WHITE:AMBER);
+        exposure.setEnabled(active);exposure.setAlpha(active?1f:.35f);
+        exposure.setStateDescription(text);
+        if(exposure.getProgress()!=applied)exposure.setProgress(applied);
+        resetEv.setEnabled(applied!=0);resetEv.setTextColor(applied!=0?AMBER:SOFT);
+        if(video!=null)video.setLook(profile,look,applied);
+    }
     private void profiles(){
         LogProfile[] choices=LogProfile.values();
         String[] captions=new String[choices.length];
         for(int i=0;i<choices.length;i++)captions[i]=choices[i].description();
         new AlertDialog.Builder(this).setTitle("回放输入曲线 · 不改变原片")
             .setSingleChoiceItems(captions,profile.ordinal(),(d,i)->{
-                profile=choices[i];select(look,false);d.dismiss();
+                profileChosen=true;profile=choices[i];curve.setContentDescription("手动输入 "+profile.description());
+                select(look,false);d.dismiss();
             }).setNegativeButton("取消",null).show();
     }
     private void select(int id,boolean remember){
@@ -170,7 +272,7 @@ public final class PlaybackActivity extends Activity {
             View v=keys[look];
             styles.smoothScrollTo(v.getLeft()-(styles.getWidth()-v.getWidth())/2,0);
         });
-        if(video!=null)video.setLook(profile,look);
+        setExposure(evTenths);
     }
     private void showControls(boolean visible){
         chrome=visible||failed;header.setVisibility(chrome?View.VISIBLE:View.GONE);
@@ -183,13 +285,13 @@ public final class PlaybackActivity extends Activity {
             Toast.makeText(this,"当前为灰片，请先选一种 LUT",Toast.LENGTH_LONG).show();return;
         }
         if(!prepared||player==null){Toast.makeText(this,"请先等待影片载入",Toast.LENGTH_SHORT).show();return;}
-        final int selected=look;final LogProfile input=profile;
+        final int selected=look,ev=evTenths;final LogProfile input=profile;
         if(playing)togglePlay();
         new AlertDialog.Builder(this).setTitle("导出 4K 10 位副本")
-            .setMessage(input.label+"  →  "+NAMES[selected]+"\n\n整段应用当前 LUT，保留原始帧率、时长和方向。另存 HEVC Main10 · SDR 到相册 RawFrame，原灰片保持不变。\n\n请保持在此页面，退出或锁屏会取消导出。")
-            .setNegativeButton("取消",null).setPositiveButton("另存到相册",(d,i)->startExport(input,selected)).show();
+            .setMessage(input.label+"  →  "+NAMES[selected]+"\n曝光补偿   "+LookCatalog.evText(ev)+" EV\n\n整段应用曝光补偿和 LUT，保留原始帧率、时长和方向。另存 HEVC Main10 · SDR 到相册 RawFrame，原灰片保持不变。\n\n请保持在此页面，退出或锁屏会取消导出。")
+            .setNegativeButton("取消",null).setPositiveButton("另存到相册",(d,i)->startExport(input,selected,ev)).show();
     }
-    private void startExport(LogProfile input,int selected){
+    private void startExport(LogProfile input,int selected,int ev){
         if(!resumed||export!=null||!prepared)return;
         playing=false;stopDecoder();
         LinearLayout box=line();box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(24),dp(20),dp(24),dp(4));
@@ -197,7 +299,7 @@ public final class PlaybackActivity extends Activity {
         item(box,exportText,M,dp(35),0);
         exportBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);exportBar.setMax(100);
         item(box,exportBar,M,dp(14),0);
-        exporting=new AlertDialog.Builder(this).setTitle("导出  ·  "+NAMES[selected]).setView(box).setCancelable(false)
+        exporting=new AlertDialog.Builder(this).setTitle(NAMES[selected]+"  ·  "+LookCatalog.evText(ev)+" EV").setView(box).setCancelable(false)
                 .setNegativeButton("取消导出",null).create();
         exporting.show();
         root.setKeepScreenOn(true);
@@ -211,7 +313,7 @@ public final class PlaybackActivity extends Activity {
         });
         new Thread(()->{
             try{
-                String file=j.run(clip,input,selected,false);
+                String file=j.run(clip,input,selected,ev,false);
                 String mode=j.report.optString("mode","");
                 String path=mode.equals("OES")?"\n使用硬件纹理解码，途中位深由系统决定。":"";
                 ui.post(()->endExport(true,"已保存至 Movies / RawFrame\n"+file+"\n\n原始灰片已保留。"+path));
@@ -260,7 +362,7 @@ public final class PlaybackActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();if(stage==null||layoutCheck)return;
         resumed=true;
-        if(export!=null)return;
+        if(export!=null||tagPending)return;
         startVideo();resultDialog();
     }
     private void startVideo(){
@@ -275,7 +377,7 @@ public final class PlaybackActivity extends Activity {
             }
             public void failure(String msg){if(resumed&&token==gen)problem(msg);}
         });
-        video.setLook(profile,look);
+        video.setLook(profile,look,look==0?0:evTenths);
         video.setOnClickListener(v->showControls(!chrome));
         stage.addView(video,0,new FrameLayout.LayoutParams(M,M,Gravity.CENTER));
         resize();video.onResume();
@@ -345,7 +447,7 @@ public final class PlaybackActivity extends Activity {
         prepared=false;seeking=false;seek.setEnabled(false);root.setKeepScreenOn(false);
     }
     @Override protected void onPause(){
-        resumed=false;token++;
+        resumed=false;token++;draggingEv=false;rememberExposure();
         if(export!=null)export.stop();
         if(stage!=null){
             stopDecoder();
@@ -358,6 +460,8 @@ public final class PlaybackActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);if(profile==null)return;
         b.putInt("look",look);b.putInt("time",pos);b.putBoolean("playing",playing);b.putInt("profile",profile.ordinal());
+        b.putBoolean("profileChosen",profileChosen);
+        b.putInt("prior",prior);b.putInt("evTenths",evTenths);
     }
     @Override public void onBackPressed(){
         if(export!=null){export.stop();return;}

@@ -1,4 +1,4 @@
-"""Export fourteen creative monitor transforms for every RawFrame Log profile.
+"""Export Standard 709 and fourteen creative transforms for every RawFrame Log profile.
 
 python -B looks.py D:\\RawFrame\\looks
 Desktop cubes use normalized lattice endpoints and floating-point outputs.
@@ -15,8 +15,16 @@ from monitor_lut import PROFILES, MATRICES, linear, oetf
 
 NAMES = {2: "Amber", 3: "Mono", 4: "Air", 5: "Teal", 6: "Neon", 7: "Bleach",
          8: "Portrait", 9: "Chrome", 10: "NegD", 11: "NegT", 12: "Print",
-         13: "50D", 14: "500T", 15: "K64"}
-TITLES = {10: "Neg D", 11: "Neg T"}
+         13: "50D", 14: "500T", 15: "K64", 16: "Standard709"}
+TITLES = {10: "Neg D", 11: "Neg T", 16: "Standard 709"}
+
+
+def standard(scene):
+    """Gentle midtone lift and a tangent shoulder followed by a continuous 709 OETF."""
+    if scene <= 0:
+        return 0.
+    x = 1.5*scene/(1+2*scene/3) if scene <= .75 else 1-.25/(1+8*(scene-.75)/3)
+    return 4.5*x if x < .018053968510807 else 1.09929682680944*x**.45-.09929682680944
 
 
 def luma(r, g, b):
@@ -194,6 +202,10 @@ def film(r, g, b, look):
 
 def display_look(r, g, b, look):
     """The arguments are linear Rec.709/sRGB channels after profile conversion."""
+    if look == 16:
+        return standard(r), standard(g), standard(b)
+    if look == 1:
+        return oetf(r), oetf(g), oetf(b)
     if look >= 10:
         return film(r,g,b,look)
     if look == 3:
@@ -211,11 +223,13 @@ def display_look(r, g, b, look):
             .026 + .934*(y + .92*(b-y)) + .026 - .064*t)
 
 
-def node(profile, look, x, y, z):
+def node(profile, look, x, y, z, ev_tenths=0):
+    """Convert a decoded scene-linear node. Exposure precedes the look response."""
     m = MATRICES[profile]
-    return display_look(m[0][0]*x + m[0][1]*y + m[0][2]*z,
-                        m[1][0]*x + m[1][1]*y + m[1][2]*z,
-                        m[2][0]*x + m[2][1]*y + m[2][2]*z, look)
+    gain = 2**(max(-30, min(30, ev_tenths))/10) if ev_tenths else 1.
+    return display_look((m[0][0]*x + m[0][1]*y + m[0][2]*z)*gain,
+                        (m[1][0]*x + m[1][1]*y + m[1][2]*z)*gain,
+                        (m[2][0]*x + m[2][1]*y + m[2][2]*z)*gain, look)
 
 
 def save(path, profile, look):

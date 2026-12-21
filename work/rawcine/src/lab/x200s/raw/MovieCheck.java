@@ -55,7 +55,7 @@ final class MovieCheck {
             long duration = f.getLong(KEY_DURATION, 0);
             double nominal = f.getNumber(KEY_FRAME_RATE, 0).doubleValue();
             if (!(nominal >= 1 && nominal <= 120)) nominal = 30;
-            // Only 24p and 30p are exposed. The extractor may report measured
+            // 18p, 24p and 30p are exposed. The extractor may report measured
             // average fps; preserve the nearest requested cadence for gaps.
             int target = nominal < 21 ? 18 : nominal < 27 ? 24 : 30;
             JSONObject result = new JSONObject()
@@ -72,6 +72,7 @@ final class MovieCheck {
                 try {
                     LogEncoder.Sps s = new LogEncoder.Sps(csd.duplicate());
                     result.put("spsProfileIdc", s.profile)
+                        .put("spsChromaFormatIdc", s.chromaFormat)
                         .put("spsLumaBits", s.luma).put("spsChromaBits", s.chroma)
                         .put("spsTransfer", s.transfer).put("spsMatrix", s.matrix)
                         .put("spsFullRange", s.fullRange).put("spsPrimaries", s.primaries);

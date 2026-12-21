@@ -34,6 +34,13 @@ final class LogGpu implements AutoCloseable {
     private int width,height,srcWidth,srcHeight,srcStride,skipBytes;
     private LogEncoder p010;
     private LogMonitor monitor;
+    private RawBalance.Lock fixedBalance;
+    private float[] fixedTrim;
+    // Written by the same serial worker before each admitted frame.
+    float manualEv=0f;
+    boolean applyCard=true;
+    float appliedCardEv;
+    private float lastManualEv,lastEffectiveScale=1f;
     private ByteBuffer preview;
     private long last=-1,first=-1,lastMonitor=-1,started,lastWall;
     private long firstPresentationUs=-1,lastPresentationUs=-1;
@@ -117,7 +124,8 @@ final class LogGpu implements AutoCloseable {
         slog.init(program,stats);
         stats.put("gpu",glGetString(GL_RENDERER)).put("width",w).put("height",h)
             .put("transport","P010 LE packed RGBA8 byte pairs").put("sampleBits",10)
-            .put("linearInput",PATTERNS[cfa]+(p010==null?" binned 4x4 center / 6x6":" bilinear demosaic, WB + camera CCM"))
+            .put("linearInput",PATTERNS[cfa]+(p010==null?" binned 4x4 center / 6x6":" directional green + bounded guided chroma"))
+            .put("whiteAxisNormalized",true).put("sharpening",false)
             .put("cfa",cfa).put("bayer",PATTERNS[cfa]);
         check("Log init");
     }
@@ -160,7 +168,7 @@ final class LogGpu implements AutoCloseable {
             if(!Float.isFinite(v))return false;
             valid|=v!=0;ccm[i]=v;
         }
-        return valid;
+        return valid&&RawColor.normalize(ccm);
     }
     /** result describes the selected sensor. logical is its optional parent
      * result for the same capture, used only if the vendor omits WB or CCM. */
@@ -186,23 +194,58 @@ final class LogGpu implements AutoCloseable {
         if(frames==0)prepare(w,h,plane.getRowStride());
         if(w!=srcWidth||h!=srcHeight||plane.getRowStride()!=srcStride)
             throw new IllegalStateException("录制中 RAW 尺寸发生变化");
-        boolean fallbackGains=!readGains(result),fallbackMatrix=!readMatrix(result);
-        if(fallbackGains||fallbackMatrix){
-            if(logical==null||logical.getFrameNumber()!=result.getFrameNumber()||
-               (fallbackGains&&!readGains(logical))||(fallbackMatrix&&!readMatrix(logical)))
-                throw new IllegalArgumentException("当前帧缺少有效颜色矩阵或白平衡");
-            if(fallbackGains)logicalWbFrames++;
-            if(fallbackMatrix)logicalMatrixFrames++;
-            logicalColorFallbackFrames++;
+        RawBalance balance=monitor==null?null:monitor.balance;
+        RawBalance.Lock previousBalance=fixedBalance;
+        float[] previousTrim=fixedTrim;
+        // Keep the shot independent of later preview controls, including during shutdown.
+        if(balance!=null&&(p010==null||frames==0)){
+            fixedBalance=balance.get(cfa);fixedTrim=balance.trim;
+        }
+        boolean sample=p010==null&&balance!=null&&balance.waiting();
+        if(fixedBalance==null||sample){
+            boolean fallbackGains=!readGains(result),fallbackMatrix=!readMatrix(result);
+            if(fallbackGains||fallbackMatrix){
+                if(logical==null||logical.getFrameNumber()!=result.getFrameNumber()||
+                   (fallbackGains&&!readGains(logical))||(fallbackMatrix&&!readMatrix(logical)))
+                    throw new IllegalArgumentException("当前帧缺少有效颜色矩阵或白平衡");
+                if(fallbackGains)logicalWbFrames++;
+                if(fallbackMatrix)logicalMatrixFrames++;
+                logicalColorFallbackFrames++;
+            }
         }
         Integer white=result.get(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL);
         float[] dyn=result.get(CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL);
         if(white==null||white<=0)white=fixedWhite;
-        for(int i=0;i<4;i++)black[i]=dyn==null||dyn.length!=4?fixedBlack[i]:dyn[i];
-        slog.uniforms(black,white,wb,ccm,cfa);
-        if(frames==0)stats.put("black",new JSONArray(black)).put("white",white).put("siteGains",new JSONArray(wb))
-            .put("matrixColumnMajor",new JSONArray(ccm));
-        ByteBuffer src=plane.getBuffer().duplicate();
+        for(int i=0;i<4;i++)black[i]=dyn!=null&&dyn.length==4&&dyn[i]>=0&&dyn[i]<white?dyn[i]:fixedBlack[i];
+        ByteBuffer full=plane.getBuffer();
+        int cropX=(w-WIDTH)/2,cropY=(h-HEIGHT)/2;
+        if(sample){
+            balance.sample(full,srcStride,cropX,cropY,cfa,black,white,wb,ccm);
+            fixedBalance=balance.get(cfa);
+        }
+        if(fixedBalance!=null)fixedBalance.copyTo(wb,ccm);
+        if(fixedTrim!=null)RawBalance.combine(fixedTrim,ccm);
+        boolean useCard=applyCard&&fixedBalance!=null&&fixedBalance.exposureLocked;
+        float scale=useCard?fixedBalance.inputScale:1f;
+        appliedCardEv=useCard?fixedBalance.exposureEv:0f;
+        float ev=manualEv,effective=RawColor.effectiveScale(scale,ev);
+        slog.uniforms(black,white,wb,ccm,cfa,effective);
+        if(frames==0)stats.put("manualLogEv",ev).put("effectiveInputScale",effective);
+        lastManualEv=ev;lastEffectiveScale=effective;
+        if(frames==0||previousBalance!=fixedBalance||previousTrim!=fixedTrim){
+            boolean calibrated=fixedBalance!=null&&fixedBalance.exposureLocked;
+            stats.put("black",new JSONArray(black)).put("white",white).put("siteGains",new JSONArray(wb))
+                .put("grayCardLock",fixedBalance!=null)
+                .put("grayCardExposureLock",calibrated)
+                .put("grayCardGreenBeforeScale",fixedBalance==null?JSONObject.NULL:fixedBalance.green)
+                .put("grayCardTarget",calibrated?.18:JSONObject.NULL)
+                .put("grayCardExposureEv",calibrated?fixedBalance.exposureEv:0f)
+                .put("inputScale",scale).put("sceneCalibrated",calibrated)
+                .put("sceneCalibrationMethod",calibrated?"single 18% gray, linear gain after RAW highlight protection":"none")
+                .put("userCcmRowMajor",fixedTrim==null?JSONObject.NULL:new JSONArray(fixedTrim))
+                .put("matrixColumnMajor",new JSONArray(ccm));
+        }
+        ByteBuffer src=full.duplicate();
         if(src.remaining()<skipBytes+(ROWS-1)*srcStride+w*2)throw new IllegalArgumentException("RAW 数据不完整");
         src.position(src.position()+skipBytes);
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w/4,ROWS,GL_RGBA_INTEGER,GL_UNSIGNED_SHORT,src);
@@ -219,7 +262,8 @@ final class LogGpu implements AutoCloseable {
         long t4=SLog3.now();read.add(t4-t3);
         if(monitor!=null&&(lastMonitor<0||stamp-lastMonitor>=MONITOR_GAP_NS)){
             out.position(0);
-            monitor.push(out.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN),width,height);
+            monitor.push(out.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN),width,height,
+                full,srcStride,cropX,cropY,cfa,black,white,slog.profile);
             monitorTime.add(SLog3.now()-t4);
             lastMonitor=stamp;previewCount++;
         }
@@ -233,6 +277,7 @@ final class LogGpu implements AutoCloseable {
     }
     JSONObject report()throws Exception{
         return stats.put("frames",frames).put("wallFps",lastWall>started?(frames-1)*1e9/(lastWall-started):0)
+            .put("manualLogEvLast",lastManualEv).put("effectiveInputScaleLast",lastEffectiveScale)
             // Only GPU-admitted sensor frames appear here; the capture session may run faster.
             .put("sensorFps",frames>1&&last>first?(frames-1)*1e9/(last-first):0)
             .put("sensorFpsBasis","selected RAW frames over sensor timestamps")

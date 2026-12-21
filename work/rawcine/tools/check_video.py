@@ -103,8 +103,15 @@ def check(folder):
     test(jumps==m.get('missed')==m.get('frameJumps')==0,'capture number jumps or rejected frames')
     test(gaps==m.get('gaps')==0,'device playback gaps' if fps==18 else 'sensor interval over 1.5x nominal period')
     test(m.get('finalized') and enc.get('valid') and enc.get('eos') and enc.get('muxFinalized'),'muxer / encoder status')
+    rf=m.get('profile')=='RFLOG'
     test(enc.get('spsLumaBits')==enc.get('spsChromaBits')==10 and enc.get('spsProfileIdc')==2
-         and enc.get('spsFullRange')==1 and enc.get('spsMatrix')==1 and not enc.get('hdrTagged'),'colour or Main10 signaling')
+         and enc.get('spsFullRange')==1 and enc.get('spsMatrix')==(9 if rf else 1) and not enc.get('hdrTagged'),'colour or Main10 signaling')
+    if rf:
+        test(enc.get('spsPrimaries')==9 and enc.get('spsTransfer')==2 and enc.get('spsChromaFormatIdc')==1,'RF-Log v1 CICP')
+    if rf or 'embeddedLogVerified' in m:
+        tag=m.get('logMetadata') or {}
+        test(m.get('embeddedLogVerified') and tag.get('schema')=='org.rawframe.log/1'
+             and tag.get('profile')==m.get('profile') and tag.get('range')=='full','in-file Log metadata')
     test(enc.get('spsWidth')==3840 and enc.get('spsHeight')==2160,'coded dimensions')
     test(enc.get('inputType')=='P010' and not enc.get('nonIncreasingPts'),'encoder input or PTS order')
     test(not enc.get('gapCount'),'encoder PTS interval over 1.5x nominal period')

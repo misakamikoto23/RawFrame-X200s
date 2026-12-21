@@ -29,7 +29,7 @@ final class LogEncoder implements AutoCloseable {
     private static final int MAIN10 = MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10;
     private static final int P010 = MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010;
     private final int w, h, target;
-    private final boolean p010, sony, exportSDR;
+    private final boolean p010, sony, exportSDR, rfLog;
     private final int frameBytes;
     private int pending = -1, submitted, inputStride, inputSlice, inputCapacity;
     private long submittedUs;
@@ -69,16 +69,21 @@ final class LogEncoder implements AutoCloseable {
     }
 
     LogEncoder(int width,int height,int fps,boolean forceHlg,boolean p010,boolean sony) throws Exception {
-        this(width, height, fps, forceHlg, p010, sony, false);
+        this(width, height, fps, forceHlg, p010, sony, false, LogBitrate.AUTO, false);
     }
 
-    /** SDR deliverable, using the same P010 full-range BT.709 matrix as the Log camera. */
+    static LogEncoder forCamera(int width, int height, int fps, LogBitrate preset,LogProfile profile) throws Exception {
+        return new LogEncoder(width, height, fps, false, true, true, false, preset, profile==LogProfile.RFLOG);
+    }
+
+    /** SDR deliverable, using the P010 full-range BT.709 output for every input profile. */
     static LogEncoder forExport(int width, int height, int fps) throws Exception {
-        return new LogEncoder(width, height, fps, false, true, true, true);
+        return new LogEncoder(width, height, fps, false, true, true, true, LogBitrate.AUTO, false);
     }
 
     private LogEncoder(int width,int height,int fps,boolean forceHlg,boolean p010,
-                       boolean sony,boolean exportSDR) throws Exception {
+                       boolean sony,boolean exportSDR,LogBitrate preset,boolean rfLog) throws Exception {
+        this.rfLog=rfLog;
         this.exportSDR=exportSDR;
         this.sony=sony;
         if (width <= 0 || height <= 0 || fps <= 0) throw new IllegalArgumentException("编码尺寸或帧率无效");
@@ -88,6 +93,7 @@ final class LogEncoder implements AutoCloseable {
         frameBytes = p010 ? Math.multiplyExact(3, Math.multiplyExact(w, h)) : 0;
         int colorFormat = p010 ? P010 : MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface;
         MediaCodecInfo[] list = new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos();
+        int highestBps = 0;
         for (int pass = forceHlg ? 1 : 0; pass <= (sony?0:1); pass++) {
             hlg = pass == 1;
             for (MediaCodecInfo item : list) {
@@ -101,7 +107,10 @@ final class LogEncoder implements AutoCloseable {
                     for (MediaCodecInfo.CodecProfileLevel pl : caps.profileLevels) ten |= pl.profile == MAIN10;
                     MediaCodecInfo.VideoCapabilities video = caps.getVideoCapabilities();
                     if (!supported || !ten || video == null || !video.areSizeAndRateSupported(w, h, target)) continue;
-                    bitrate = video.getBitrateRange().clamp((int)Math.min(120000000, w*(double)h*target*.24));
+                    android.util.Range<Integer> range = video.getBitrateRange();
+                    highestBps = Math.max(highestBps, range.getUpper());
+                    bitrate = preset.resolve(w, h, target, range.getLower(), range.getUpper());
+                    if (bitrate == 0) continue;
                     MediaFormat f = MediaFormat.createVideoFormat(MIME, w, h);
                     f.setInteger(KEY_COLOR_FORMAT, colorFormat);
                     if (p010) f.setInteger(KEY_MAX_INPUT_SIZE, frameBytes);
@@ -110,7 +119,7 @@ final class LogEncoder implements AutoCloseable {
                     f.setInteger(KEY_I_FRAME_INTERVAL, 1);
                     f.setInteger(KEY_MAX_B_FRAMES, 0);
                     f.setInteger(KEY_PROFILE, MAIN10);
-                    f.setInteger(KEY_COLOR_STANDARD, sony ? COLOR_STANDARD_BT709 : COLOR_STANDARD_BT2020);
+                    f.setInteger(KEY_COLOR_STANDARD, sony && !rfLog ? COLOR_STANDARD_BT709 : COLOR_STANDARD_BT2020);
                     f.setInteger(KEY_COLOR_RANGE, sony ? COLOR_RANGE_FULL : COLOR_RANGE_LIMITED);
                     // Custom log has no Android transfer constant. HLG is a diagnostic fallback only.
                     if (hlg) f.setInteger(KEY_COLOR_TRANSFER, COLOR_TRANSFER_HLG);
@@ -128,6 +137,11 @@ final class LogEncoder implements AutoCloseable {
                     release();
                 }
             }
+        }
+        if (preset != LogBitrate.AUTO) {
+            if (highestBps > 0 && preset.target(w,h,target) > highestBps)
+                throw new UnsupportedOperationException("硬编上限 " + (highestBps / 1_000_000) + " Mbps，请降低码率");
+            throw new UnsupportedOperationException(preset.mbps+" Mbps 启动失败，请选自动");
         }
         throw new UnsupportedOperationException("无法启动 HEVC Main10 硬件编码器 " + attempts);
     }
@@ -167,6 +181,7 @@ final class LogEncoder implements AutoCloseable {
 
     /** Encoded media bytes, excluding MP4 box overhead. */
     long bytesWritten() { return bytes; }
+    int requestedBps() { return bitrate; }
 
     private void writeSample(int index, boolean key) throws IOException {
         if (!muxStarted) {
@@ -176,10 +191,10 @@ final class LogEncoder implements AutoCloseable {
             MediaFormat output = new MediaFormat(format);
             output.setInteger(KEY_FRAME_RATE, target);
             if (sony) {
-                // BT.709 coefficients for full-range Y'CbCr. Android has no
-                // S-Log3 transfer enum. Keep it unspecified, never tag PQ/HLG.
+                // The Log transfer is application-defined; do not label it PQ or HLG.
+                // Hardware and muxer must agree on the YCbCr conversion.
                 output.setInteger(KEY_COLOR_RANGE, COLOR_RANGE_FULL);
-                output.setInteger(KEY_COLOR_STANDARD, COLOR_STANDARD_BT709);
+                output.setInteger(KEY_COLOR_STANDARD, rfLog?COLOR_STANDARD_BT2020:COLOR_STANDARD_BT709);
                 if (exportSDR) output.setInteger(KEY_COLOR_TRANSFER, COLOR_TRANSFER_SDR_VIDEO);
                 else output.removeKey(KEY_COLOR_TRANSFER);
             }
@@ -206,6 +221,7 @@ final class LogEncoder implements AutoCloseable {
         muxed++;
     }
 
+    boolean hasFinalizedSamples(){return muxFinalized && muxed>0;}
     private void endMovie() {
         MediaMuxer sink = mux;
         mux = null;
@@ -301,7 +317,9 @@ final class LogEncoder implements AutoCloseable {
         try {
             Sps parsed = new Sps(src.duplicate());
             if (sps != null && (sps.profile != parsed.profile || sps.luma != parsed.luma
-                    || sps.chroma != parsed.chroma || sps.width != parsed.width || sps.height != parsed.height))
+                    || sps.chroma != parsed.chroma || sps.chromaFormat != parsed.chromaFormat
+                    || sps.matrix!=parsed.matrix || sps.primaries!=parsed.primaries || sps.transfer!=parsed.transfer
+                    || sps.fullRange!=parsed.fullRange || sps.width != parsed.width || sps.height != parsed.height))
                 spsChanged = true;
             sps = parsed;
         } catch (IllegalArgumentException ignored) { /* also try the codec-config or first sync buffer */ }
@@ -396,17 +414,22 @@ final class LogEncoder implements AutoCloseable {
         boolean timing = n >= 2 && span > 0 && backwards == 0;
         int width = field(KEY_WIDTH), height = field(KEY_HEIGHT);
         int transfer = field(KEY_COLOR_TRANSFER), range = field(KEY_COLOR_RANGE), color = field(KEY_COLOR_STANDARD);
-        boolean ten = sps != null && !spsChanged && sps.profile == 2 && sps.luma == 10 && sps.chroma == 10;
+        boolean ten = sps != null && !spsChanged && sps.profile == 2 && sps.luma == 10 && sps.chroma == 10
+                && sps.chromaFormat == 1;
         boolean size = width == w && height == h && sps != null && sps.width == w && sps.height == h;
         boolean hdr = transfer == COLOR_TRANSFER_HLG || transfer == COLOR_TRANSFER_ST2084
                 || (sps != null && (sps.transfer == 18 || sps.transfer == 16));
+        // A frame timing warning alone does not change how the pixels must be read.
+        boolean logSignal = sony && !exportSDR && ten && !hdr && sps.vuiParsed
+                && sps.fullRange==1 && sps.matrix==(rfLog?9:1)
+                && (!rfLog || (sps.primaries==9 && sps.transfer==2));
         boolean valid = ten && size && timing && keys > 0 && bytes > 0 && partial == 0
                 && (!p010 || n == submitted) && MIME.equals(format.getString(KEY_MIME))
                 && (!movie || (muxFinalized && n == muxed))
-                && (!sony || (!hdr && sps.vuiParsed && sps.fullRange == 1 && sps.matrix == 1));
+                && (!sony || (!hdr && sps.vuiParsed && sps.fullRange == 1 && sps.matrix == (rfLog?9:1)));
         if (p010 && n != submitted) warnings.put("P010 提交帧数与实际编码帧数不符。");
         if (!ten) warnings.put(sps == null ? "未取得可解析 SPS，无法验证位深。"
-                : "码流未持续满足 Main10 及亮度、色度均为 10 位。");
+                : "码流未持续满足 Main10、4:2:0 和亮度色度均为 10 位。");
         if (!size) warnings.put("未能同时核实输出格式和 SPS 分辨率。");
         if (!timing || partial != 0 || keys == 0) warnings.put("帧数、时序或关键帧异常。");
         if (gaps > 0 || Math.abs(fps - target) > target * .04) warnings.put("帧间隔或实测帧率偏离目标。");
@@ -417,8 +440,11 @@ final class LogEncoder implements AutoCloseable {
                     || sps.transfer == 14 || sps.transfer == 15);
             if (!tags) warnings.put("编码器或码流未确认 BT.709 全范围 SDR。");
             valid &= tags;
+        } else if (rfLog) {
+            if(!logSignal)warnings.put("RF-Log 需要 BT.2020 非恒定亮度矩阵、全范围和未指定的传递函数");
+            valid &= logSignal;
         } else if (sony) {
-            warnings.put("S-Gamut3.Cine 需手动指定。BT.709 仅用于 YCbCr 矩阵。");
+            warnings.put("请按录制曲线手动选择输入色域。BT.709 仅用于 YCbCr 矩阵。");
             if(color!=COLOR_STANDARD_BT709||range!=COLOR_RANGE_FULL)warnings.put("编码器未确认 BT.709 全范围传输");
             if(sps==null||!sps.vuiParsed||sps.fullRange!=1||sps.matrix!=1)warnings.put("SPS 未确认全范围和 BT.709 矩阵");
         } else if (color != COLOR_STANDARD_BT2020 || range != COLOR_RANGE_LIMITED)
@@ -437,17 +463,23 @@ final class LogEncoder implements AutoCloseable {
                 .put("presentationTimeUs", timestamps).put("wallMs", lastMs - firstMs)
                 .put("deliveryFps", lastMs > firstMs ? (n - 1)*1000.0/(lastMs-firstMs) : 0)
                 .put("main10", ten).put("valid", valid).put("sizeVerified", size)
+                .put("logSignalVerified",logSignal)
                 .put("profile", field(KEY_PROFILE)).put("transfer", transfer)
                 .put("transferName", transferName(transfer)).put("standard", color).put("range", range)
                 .put("hlgFallback", hlg).put("hdrTagged", hdr).put("spsChanged", spsChanged)
                 .put("hardwareAccelerated", true).put("eos", eos).put("codecAttemptsFailed", attempts)
                 .put("inputType", p010 ? "P010" : "Surface")
                 .put("warnings", warnings);
+        if (sony && !exportSDR) {
+            out.put("codecReportedBitrateBps", field(KEY_BIT_RATE))
+                    .put("meanBitrateBps", timing ? Math.round(bytes * 8.0 * fps / n) : 0L);
+        }
         if (p010) out.put("inputStride", inputStride).put("inputSliceHeight", inputSlice)
                 .put("inputCapacity", inputCapacity).put("inputFrameBytes", frameBytes)
                 .put("planeVerified", planeVerified).put("submittedFrames", submitted);
         if (sps != null) out.put("spsProfileIdc", sps.profile).put("spsLumaBits", sps.luma)
-                .put("spsChromaBits", sps.chroma).put("spsWidth", sps.width).put("spsHeight", sps.height)
+                .put("spsChromaBits", sps.chroma).put("spsChromaFormatIdc", sps.chromaFormat)
+                .put("spsWidth", sps.width).put("spsHeight", sps.height)
                 .put("spsVuiParsed", sps.vuiParsed).put("spsPrimaries", sps.primaries)
                 .put("spsTransfer", sps.transfer).put("spsMatrix", sps.matrix).put("spsFullRange", sps.fullRange);
         if (movie) out.put("container", "video/mp4").put("muxedFrames", muxed)
