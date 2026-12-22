@@ -36,6 +36,22 @@ public final class PackedBayerTest {
             int actual=(out.get()&255)|((out.get()&255)<<8);
             if(code!=actual)throw new AssertionError("RAW"+bits+" "+code+" != "+actual);
         }
+        // Streaming strips can be any size, including odd single rows of
+        // an otherwise valid packed input. Exercise reverse-order reuse.
+        ByteBuffer strip=ByteBuffer.allocateDirect(3+2*w*7+1).order(ByteOrder.LITTLE_ENDIAN);
+        for(int y=h-1;y>=0;y-=7){
+            int count=Math.min(7,y+1),first=y+1-count;
+            strip.limit(3+2*w*count).position(3);strip.mark();
+            raw.unpackRows(first,count,strip);
+            check(strip.position()==3&&strip.remaining()==2*w*count,"strip state");
+            for(int i=first*w;i<(y+1)*w;i++)check((strip.getShort()&65535)==codes[i],"strip sample");
+            strip.reset();
+        }
+        rejected(()->raw.unpackRows(-1,1,strip));
+        rejected(()->raw.unpackRows(0,0,strip));
+        rejected(()->raw.unpackRows(h-1,2,strip));
+        rejected(()->raw.unpackRows(1,Integer.MAX_VALUE,strip));
+        rejected(()->raw.unpackRows(0,1,ByteBuffer.allocate(w*2-1)));
         ByteArrayOutputStream original=new ByteArrayOutputStream();
         raw.original(new WritableByteChannel(){
             public boolean isOpen(){return true;}
@@ -47,6 +63,23 @@ public final class PackedBayerTest {
             }
         });
         check(Arrays.equals(original.toByteArray(),packed),"padding or partial writes");
+        ByteBuffer batch=ByteBuffer.allocateDirect(row*7+2);
+        batch.limit(2);batch.position(1);batch.mark();
+        ByteBuffer copy=ByteBuffer.allocate(packed.length);
+        int[] calls={0};
+        raw.original(new WritableByteChannel(){
+            public boolean isOpen(){return true;}
+            public void close(){throw new AssertionError("caller owns channel");}
+            public int write(ByteBuffer src){
+                calls[0]++;
+                int n=src.remaining();
+                copy.put(src);
+                return n;
+            }
+        },batch);
+        check(calls[0]==(pad==0?1:(h+6)/7),"batched original writes");
+        check(Arrays.equals(copy.array(),packed),"batched original pixels");
+        check(batch.position()==1&&batch.limit()==2,"batch state");batch.reset();
         in.reset();
         check(in.position()==start&&in.limit()==end&&in.order()==ByteOrder.BIG_ENDIAN,"source modified");
         ByteBuffer shortRow=in.duplicate();

@@ -18,7 +18,7 @@ import static lab.x200s.raw.DeviceCatalog.*;
 import static lab.x200s.raw.PortableCamera.*;
 
 /** Deliberately independent of the native codec, DataSpace API 33 and calibrated X200s views. */
-public final class PortableActivity extends Activity implements TextureView.SurfaceTextureListener {
+public final class PortableActivity extends Activity implements TextureView.SurfaceTextureListener,PortableCamera.Hud {
     private static final int BG=0xff090a0c,WHITE=0xfff8f8f6,SOFT=0xffb3b6be,AMBER=0xffffce69,
         RED=0xffff5158,M=ViewGroup.LayoutParams.MATCH_PARENT,W=ViewGroup.LayoutParams.WRAP_CONTENT;
     private final Handler ui=new Handler(Looper.getMainLooper());
@@ -28,6 +28,9 @@ public final class PortableActivity extends Activity implements TextureView.Surf
     private Output photo;
     private PortableVideo.Option movie;
     private LogProfile curve;
+    private TextView speedKey;
+    private int speedMode;
+    private boolean lowRam;
     private Output logSource;
     private PortableCamera camera;
     private boolean video,active,switching;
@@ -35,6 +38,11 @@ public final class PortableActivity extends Activity implements TextureView.Surf
     private String status="";
     private long started;
     private TextureView texture;
+    private FocusBox marker;
+    private TextView lutKey;
+    private boolean lutReady,rawMonitor;
+    private int look;
+    private String monitorNote="";
     private Size preview;
     private TextView notice,lensKey,mode,format,history,probe,evKey,extra,timer,stillKey,videoKey,help;
     private ButtonFace shutter;
@@ -62,6 +70,8 @@ public final class PortableActivity extends Activity implements TextureView.Surf
         super.onCreate(bundle);
         catalog=DeviceCatalog.current;
         if(catalog==null){restart();return;}
+        android.app.ActivityManager manager=getSystemService(android.app.ActivityManager.class);
+        lowRam=manager!=null&&manager.isLowRamDevice();
         prefs=getSharedPreferences(PREF,0);bracketStops=BracketDialog.read(this);
         lens=catalog.lenses.get(0);
         for(Lens c:catalog.lenses)if(c.key.equals(prefs.getString("lens","")))lens=c;
@@ -77,24 +87,26 @@ public final class PortableActivity extends Activity implements TextureView.Surf
         FrameLayout stage=new FrameLayout(this);root.addView(stage,new LinearLayout.LayoutParams(M,0,1));
         texture=new TextureView(this);stage.addView(texture,M,M);
         texture.setSurfaceTextureListener(this);
+        marker=new FocusBox();stage.addView(marker,M,M);
         texture.setOnTouchListener((v,e)->{
-            if(e.getAction()==MotionEvent.ACTION_UP&&camera!=null&&state==READY){
+            if(e.getAction()==MotionEvent.ACTION_UP&&camera!=null&&(state==READY||state==RECORDING)){
                 float[] xy={e.getX(),e.getY()};inverse.mapPoints(xy);
                 float x=xy[0]/v.getWidth(),y=xy[1]/v.getHeight();
                 if(x<0||x>1||y<0||y>1)return true;
-                if(lens.front)x=1-x;
-                switch(lens.angle){
-                    case 90:camera.focus(y,1-x);break;
-                    case 180:camera.focus(1-x,1-y);break;
-                    case 270:camera.focus(1-y,x);break;
-                    default:camera.focus(x,y);
-                }
+                marker.x=e.getX();marker.y=e.getY();
+                float[] point=PortableFocus.sensor(x,y,lens.angle,lens.front);
+                camera.focus(point[0],point[1]);
             }
             return true;
         });
         timer=text("",15,WHITE);timer.setBackground(pill(0xbb111115));
-        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(110),dp(33),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-        p.topMargin=dp(14);stage.addView(timer,p);
+        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(96),dp(33),Gravity.TOP|Gravity.START);
+        p.leftMargin=dp(10);p.topMargin=dp(14);stage.addView(timer,p);
+        lutKey=text("LUT",13,WHITE);lutKey.setBackground(pill(0xbb111115));
+        lutKey.setPadding(dp(9),0,dp(9),0);lutKey.setOnClickListener(v->pickLook());
+        lutKey.setSingleLine();lutKey.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        FrameLayout.LayoutParams chip=new FrameLayout.LayoutParams(dp(116),dp(42),Gravity.TOP|Gravity.END);
+        chip.setMargins(0,dp(9),dp(10),0);stage.addView(lutKey,chip);
         notice=text("",14,WHITE);notice.setBackground(pill(0xbb111115));
         notice.setPadding(dp(12),dp(8),dp(12),dp(8));notice.setMaxLines(4);
         FrameLayout.LayoutParams q=new FrameLayout.LayoutParams(W,W,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
@@ -103,6 +115,7 @@ public final class PortableActivity extends Activity implements TextureView.Surf
         LinearLayout opts=row(root,49);
         lensKey=key(opts,"镜头",1.85f,v->lenses());
         evKey=key(opts,"EV",1,v->exposure());
+        speedKey=key(opts,"自动",.90f,v->speedOptions());
         extra=key(opts,"单张",1.25f,v->{if(video)profiles();else sequence();});
         format=key(row(root,44),"",1,v->formats());format.setTextColor(AMBER);
         LinearLayout controls=row(root,88);
@@ -122,6 +135,7 @@ public final class PortableActivity extends Activity implements TextureView.Surf
     }
     private void restart(){startActivity(new Intent(this,StartActivity.class));finish();}
     private void chooseDefaults(){
+        speedMode=Math.max(0,Math.min(2,prefs.getInt("burstSpeed:"+lens.key,RawWindow.AUTO)));
         photo=lens.outputs.isEmpty()?null:lens.outputs.get(0);
         for(Output o:lens.outputs)if(o.key().equals(prefs.getString("photo:"+lens.key,"")))photo=o;
         curve=null;
@@ -137,15 +151,99 @@ public final class PortableActivity extends Activity implements TextureView.Surf
         ev=0;count=1;
     }
     private boolean idle(){return state==READY||state==ERROR;}
+    private boolean logMonitor(){return video&&curve!=null;}
+    private String lookPref(){return logMonitor()?"look:log":video?"look:video":"look:photo";}
+    private String lookName(int n){return n==0&&!logMonitor()?"原色":LookCatalog.NAMES[n];}
+    private void showLook(){
+        boolean canChange=state==READY||state==RECORDING;
+        lutKey.setEnabled(canChange);
+        lutKey.setText(lutReady?"LUT · "+lookName(look):canChange?"LUT 不可用":"LUT");
+        lutKey.setTextColor(lutReady&&look!=0?AMBER:WHITE);
+        lutKey.setAlpha(canChange?1f:.6f);
+        if(logMonitor()){
+            String source=!lutReady?"相机取景":rawMonitor?"RAW 实时监看":"SDR 模拟监看";
+            help.setText(curve.label+" · "+source+" · 保存 Log 灰片");
+        }
+    }
+    private void pickLook(){
+        if(camera==null||state!=READY&&state!=RECORDING)return;
+        if(!lutReady){toast("当前取景组合无法运行 LUT，可在设备检测中查看");return;}
+        int[] order=LookCatalog.ORDER;
+        int choice=0;
+        String[] labels=new String[order.length];
+        for(int j=0;j<order.length;j++){
+            labels[j]=lookName(order[j]);if(look==order[j])choice=j;
+        }
+        String source=logMonitor()?(rawMonitor?"RAW 转 Log":"SDR 模拟 Log"):"SDR 取景";
+        new AlertDialog.Builder(this).setTitle("LUT · "+source+" · 仅监看")
+            .setSingleChoiceItems(labels,choice,(d,i)->{
+                d.dismiss();
+                if(camera==null||!lutReady)return;
+                look=order[i];prefs.edit().putInt(lookPref(),look).apply();
+                camera.look(look);showLook();
+            }).setNegativeButton("取消",null).show();
+    }
+    @Override public void monitor(PortableCamera source,boolean available,boolean raw,String note){
+        ui.post(()->{
+            if(!active||source!=camera)return;
+            lutReady=available;rawMonitor=raw;
+            if(!note.isEmpty()){monitorNote=note;toast(note);}
+            showLook();
+        });
+    }
+    @Override public void focus(PortableCamera source,int status,boolean center){
+        ui.post(()->{
+            if(!active||source!=camera)return;
+            if(status==PortableFocus.HIDE){marker.hide();return;}
+            if(status==PortableFocus.FIXED||status==PortableFocus.REJECTED){
+                marker.hide();toast(status==PortableFocus.FIXED?"该镜头未开放自动对焦":"当前镜头未接受对焦请求");return;
+            }
+            if(center){marker.x=texture.getWidth()*.5f;marker.y=texture.getHeight()*.5f;}
+            marker.show(status,center);
+        });
+    }
+    private final class FocusBox extends View{
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Runnable fade=this::hide;
+        float x,y;
+        int shade;
+        String label;
+        FocusBox(){super(PortableActivity.this);setVisibility(GONE);}
+        void hide(){removeCallbacks(fade);setVisibility(GONE);}
+        void show(int result,boolean center){
+            removeCallbacks(fade);
+            shade=result==PortableFocus.LOCKED?0xff83edab:result==PortableFocus.SCANNING?AMBER:RED;
+            label=(center?"中心 · ":"")+(result==PortableFocus.LOCKED?"已合焦":
+                result==PortableFocus.SCANNING?"对焦中":result==PortableFocus.TIMEOUT?"未确认":"未合焦");
+            setContentDescription(label);setVisibility(VISIBLE);invalidate();
+            if(result!=PortableFocus.SCANNING)postDelayed(fade,result==PortableFocus.LOCKED?3900:1600);
+        }
+        @Override protected void onDraw(Canvas canvas){
+            float a=dp(28);
+            paint.setStyle(Paint.Style.STROKE);
+            for(int i=0;i<2;i++){
+                paint.setStrokeWidth(i==0?dp(3):dp(2));paint.setColor(i==0?0x99000000:shade);
+                canvas.drawRoundRect(x-a,y-a,x+a,y+a,dp(6),dp(6),paint);
+            }
+            paint.setStyle(Paint.Style.FILL);paint.setTextSize(dp(12));paint.setTextAlign(Paint.Align.CENTER);
+            float half=paint.measureText(label)*.5f+dp(7);
+            float cx=Math.min(getWidth()-half,Math.max(half,x));
+            float cy=y+a+dp(28)>getHeight()?y-a-dp(14):y+a+dp(14);
+            paint.setColor(0xc0111115);canvas.drawRoundRect(cx-half,cy-dp(10),cx+half,cy+dp(10),dp(5),dp(5),paint);
+            paint.setColor(shade);canvas.drawText(label,cx,cy-(paint.ascent()+paint.descent())*.5f,paint);
+        }
+    }
     private void report(){
         String line=lens.name+"\n"+format.getText()+"\n"+(preview!=null?"预览 "+preview+"\n":"")+status;
         if(camera!=null&&!camera.diagnostic().isEmpty())line+="\n上次回退 · "+camera.diagnostic();
+        line+="\nLUT · "+(lutReady?lookName(look)+(rawMonitor?" · RAW":" · SDR"):"不可用");
+        if(!monitorNote.isEmpty())line+="\n"+monitorNote;
         DeviceCatalog.show(this,line);
     }
     private void about(){
         if(!idle())return;
         AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("原帧 RAW  ·  通用模式")
-            .setMessage("照片 · 点「单张」选择 HDR、超分或 HDR 超分。超分利用手持微位移，适合静止主体，会保留原片。\n\n录像 · 点「SDR」选 RAW 转 Log 或 HDR HLG10。Log 支持 H.264，使用 8 位编码输入。录像无声，取景为相机 SDR。\n\n可用组合由每颗镜头和编码器共同决定。点「设备检测」查看原因，点「历史」查看成片与记录。")
+            .setMessage("照片 · 点「单张」选择 HDR、超分或 HDR 超分。超分利用手持微位移，适合静止主体，会保留原片。\n\n录像 · 点「SDR」选 RAW 转 Log 或 HDR HLG10。Log 支持 H.264，使用 8 位编码输入。录像无声。右上角 LUT 仅用于取景，Log 待机时为 SDR 模拟。点画面对焦，绿色框表示已合焦。\n\n可用组合由每颗镜头和编码器共同决定。点「设备检测」查看原因，点「历史」查看成片与记录。")
             .setNeutralButton("设备检测",(d,i)->report()).setPositiveButton("完成",null);
         if(catalog.pro)b.setNegativeButton("X200s 专用",(d,i)->DeviceCatalog.switchTo(this,false));
         b.show();
@@ -178,7 +276,7 @@ public final class PortableActivity extends Activity implements TextureView.Surf
         String[] names={"SDR  ·  相机原生处理","RAW → Log  ·  8 位输入\n"+
             (logSource==null?lens.logReason():"选择曲线和 RAW 尺寸，编码按本机能力匹配"),
             "HDR  ·  HLG10\n"+(lens.hlg.isEmpty()?"需 Android 13、HLG10 与 SDR 同开及 HEVC Main10":"BT.2020 · 10 位 HEVC")};
-        new AlertDialog.Builder(this).setTitle("录像模式  ·  取景为 SDR").setSingleChoiceItems(names,
+        new AlertDialog.Builder(this).setTitle("录像模式  ·  LUT 只影响监看").setSingleChoiceItems(names,
             curve!=null?1:movie.hlg?2:0,(d,i)->{
                 if(i==1&&logSource==null){toast(lens.logReason());return;}
                 if(i==2&&lens.hlg.isEmpty()){toast("该镜头未匹配 HLG10，请查看设备检测");return;}
@@ -209,6 +307,28 @@ public final class PortableActivity extends Activity implements TextureView.Surf
     private void setLog(LogProfile selected,Output raw){
         curve=selected;logSource=raw;selectMovie(false);reopen();
     }
+    private int slots(int mode){
+        return RawWindow.depth(mode,DeviceCatalog.pixels(photo.size),Runtime.getRuntime().maxMemory(),lowRam);
+    }
+    private void speedOptions(){
+        if(!idle()||video||photo==null||!photo.raw())return;
+        String[] options={"自动 · 队列上限 "+slots(RawWindow.AUTO)+" 帧\n按 RAW 尺寸和内存调节队列",
+            "高速 · 队列上限 "+slots(RawWindow.FAST)+" 帧\n优先缩短拍摄间隔，内存占用更高",
+            "兼容 · 单发\n每张保存完成后请求下一张"};
+        new AlertDialog.Builder(this).setTitle("RAW 连拍速度 · 保持当前尺寸")
+            .setSingleChoiceItems(options,speedMode,(d,i)->{
+                d.dismiss();speedMode=i;
+                prefs.edit().putInt("burstSpeed:"+lens.key,i).apply();reopen();
+            }).setNegativeButton("取消",null).show();
+    }
+    private void selectOutput(Output o){
+        photo=o;
+        if(!o.raw()||count==HDR3&&!lens.canHdr(o)||count<HDR3&&!lens.canShift(o,-count)){
+            if(count!=1)toast("该格式与当前拍摄模式不兼容，已切换为单张");
+            count=1;
+        }
+        reopen();
+    }
     private void formats(){
         String[] labels;
         int selected;
@@ -218,14 +338,26 @@ public final class PortableActivity extends Activity implements TextureView.Surf
             for(int i=0;i<labels.length;i++)labels[i]=choices.get(i).label();
         }else{
             labels=new String[lens.outputs.size()];selected=lens.outputs.indexOf(photo);
-            for(int i=0;i<labels.length;i++)labels[i]=lens.outputs.get(i).label();
+            for(int i=0;i<labels.length;i++){
+                Output o=lens.outputs.get(i);
+                String timing=lens.rateLabel(o);
+                labels[i]=o.label()+(timing.isEmpty()?"":"\n"+timing);
+            }
         }
-        new AlertDialog.Builder(this).setTitle(video?(curve!=null?curve.label:profileName())+"  ·  无声 MP4":"照片格式与尺寸")
+        AlertDialog.Builder picker=new AlertDialog.Builder(this).setTitle(video?(curve!=null?curve.label:profileName())+"  ·  无声 MP4":"照片格式与尺寸 · 声明值供参考")
             .setSingleChoiceItems(labels,selected,(d,i)->{
                 d.dismiss();
-                if(video)movie=choices.get(i);else{photo=lens.outputs.get(i);count=1;}
-                reopen();
-            }).setNegativeButton("取消",null).show();
+                if(video){movie=choices.get(i);reopen();}
+                else selectOutput(lens.outputs.get(i));
+            }).setNegativeButton("取消",null);
+        if(!video&&lens.fastRaw()!=null)picker.setNeutralButton("连拍优先",(d,i)->{
+            Output o=lens.fastRaw();
+            if((count==HDR3&&!lens.canHdr(o))||(count<HDR3&&!lens.canShift(o,-count))){
+                toast("最快档不支持当前合成模式，请手动选择其他 RAW");return;
+            }
+            selectOutput(o);
+        });
+        picker.show();
     }
     private void switchMode(boolean movieMode){
         if(video==movieMode||!idle())return;
@@ -242,6 +374,7 @@ public final class PortableActivity extends Activity implements TextureView.Surf
         String title=(n==48?"HDR 超分 · 选 ±1 / 2 / 3 EV":"超分")+" · "+n+" 张";
         if(!lens.canShift(photo,n))return title+"\n"+(n==48&&!lens.manual?"镜头未开放手动曝光":"请选择兼容的 RAW 尺寸");
         int w=photo.size.getWidth(),h=photo.size.getHeight();
+        title+=PortableNativeShift.supports(w,h,n)?" · C++":" · Java";
         long bytes=PortableShift.bytes(w,h,n)+(256L<<20);
         return String.format(Locale.CHINA,"%s\n%d × %d  ·  建议预留 %.1f GiB",title,w*2,h*2,
             Math.ceil(bytes*10.0/(1L<<30))/10);
@@ -288,20 +421,25 @@ public final class PortableActivity extends Activity implements TextureView.Surf
         m.invert(inverse);texture.setTransform(m);
     }
     private void drawControls(){
-        for(View v:new View[]{mode,history,probe,lensKey,evKey,format,extra,stillKey,videoKey})v.setEnabled(idle());
+        for(View v:new View[]{mode,history,probe,lensKey,evKey,speedKey,format,extra,stillKey,videoKey})v.setEnabled(idle());
         stillKey.setTextColor(video?SOFT:AMBER);videoKey.setTextColor(video?AMBER:SOFT);
         stillKey.setAlpha(photo==null?.35f:1f);videoKey.setAlpha(movie==null?.35f:1f);
         evKey.setText(evTitle(ev));lensKey.setText(lens.name+" ﹀");
+        speedKey.setVisibility(!video&&photo!=null&&photo.raw()?View.VISIBLE:View.GONE);
+        speedKey.setText((speedMode==RawWindow.FAST?"高速":speedMode==RawWindow.SERIAL?"兼容":"自动")+" ﹀");
+        speedKey.setTextColor(speedMode==RawWindow.FAST?AMBER:WHITE);
+        speedKey.setContentDescription("RAW 连拍速度 "+speedKey.getText());
         extra.setText((video?(curve!=null?curve.label:movie.hlg?"HDR HLG":"SDR"):countName())+" ﹀");
-        extra.setTextColor((video?curve!=null||movie.hlg:count==HDR3)?AMBER:WHITE);
+        extra.setTextColor((video?curve!=null||movie.hlg:count<0)?AMBER:WHITE);
         format.setText((video?movie.label():photo.label())+"  ﹀");
         help.setText(video?(curve!=null?logSource.label()+" → Log 8 位 · SDR 取景":
             movie.hlg?"HDR HLG10 · BT.2020 · SDR 取景 · 无声 MP4":"点 SDR 选 Log 或 HDR  ·  无声 MP4"):
             count==HDR3?"请持稳 · 0 / −1 / +1 EV · 保留原片与合成 DNG":
             count==-48?"0 / −"+bracketStops+" / +"+bracketStops+" EV · 各 16 张 · 机内超分":
             count<0?"手持稳拍静物 · 保留原片 · 轻微位移用于超分":
-            photo.raw()?"点拍摄模式选 HDR、超分或连拍  ·  优先 DNG":"JPEG 保存至相册  ·  原始格式由镜头决定");
+            photo.raw()?"点拍摄模式选连拍或超分 · 点速度切换队列":"JPEG 保存至相册  ·  原始格式由镜头决定");
         notice.setText(status+(state==ERROR?"\n点此重试，或切换镜头":""));
+        showLook();notice.setClickable(state==ERROR);
         notice.setVisibility(status.isEmpty()?View.GONE:View.VISIBLE);
         timer.setVisibility(state==RECORDING?View.VISIBLE:View.GONE);
         shutter.setContentDescription(state==RECORDING||state==CAPTURING?"停止":video?"开始录像":"拍照");
@@ -356,7 +494,7 @@ public final class PortableActivity extends Activity implements TextureView.Surf
     }
     private void reopen(){
         if(!active||switching)return;
-        state=OPENING;status="正在切换…";drawControls();
+        state=OPENING;marker.hide();lutReady=rawMonitor=false;status="正在切换…";drawControls();
         PortableCamera old=camera;camera=null;
         if(old==null){open();return;}
         switching=true;
@@ -366,11 +504,15 @@ public final class PortableActivity extends Activity implements TextureView.Surf
         if(!active||camera!=null||switching||!texture.isAvailable())return;
         SurfaceTexture s=texture.getSurfaceTexture();if(s==null)return;
         camera=new PortableCamera(this,s,lens,video&&curve!=null?logSource:photo,video?movie:null,ev,curve,this::changed);
-        camera.open();
+        monitorNote="";lutReady=rawMonitor=false;
+        look=prefs.getInt(lookPref(),logMonitor()?1:0);
+        if(look<0||look>=LookCatalog.NAMES.length)look=0;
+        camera.hud(this,look);camera.speed(speedMode,lowRam);camera.open();
     }
     private void close(){
         if(camera!=null){camera.close();camera=null;}
         ui.removeCallbacks(tick);
+        if(marker!=null)marker.hide();
     }
     @Override protected void onResume(){
         super.onResume();if(catalog==null||isFinishing())return;

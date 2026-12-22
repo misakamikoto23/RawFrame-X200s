@@ -47,7 +47,7 @@ public final class ExportProbe extends Activity {
             folder=new File(Take.root(this).getParentFile(),"ExportReports");
             if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("报告目录不可用");
             root.put("start",System.currentTimeMillis()).put("runs",runs).put("done",false)
-                    .put("version","1.15.0").put("device",Build.MODEL);
+                    .put("version","1.18.0").put("device",Build.MODEL);
             MovieTake.json(folder,REPORT,root);
             ExportJob.recover(this);
             LogProfile[] profiles={LogProfile.SLOG3,LogProfile.SLOG2,LogProfile.VLOG,LogProfile.LOGC3,

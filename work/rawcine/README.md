@@ -1,19 +1,27 @@
-# 原帧 RAW 1.15.0 · 通用 Camera2 与 vivo X200s
+# 原帧 RAW 1.18.0 · 通用 Camera2 与 vivo X200s
 
-## 第一启动与设备适配
+## 首次启动与设备适配
 
 授予相机权限后，StartActivity 通过 DeviceCatalog 枚举镜头与格式，优先匹配可读 RAW。通用相机支持系统 DNG、RAW10 / RAW12 解包、原始数据回退、JPEG、三张 HDR、16 / 32 / 64 张超分、48 张 HDR 超分及无声 SDR、Log、HLG10 录像。机型和专用链检查通过才启动 X200s 原有界面。通用拍摄、设备要求和后期还原见 [通用相机指南](COMPATIBILITY.md)。后文的 4K 10 位 Log、原生摇摇乐和 P010 编码指 X200s 专用模式。
 
-默认用 `python build.py` 构建带 ARM64 原生库的 APK。追加 `--portable-only` 可构建无原生库的通用模式 APK，最低 API 30。两种构建共用签名，输出到相邻的 rawcine_build 目录。
+默认用 `python build.py` 构建的 APK 包含 arm64-v8a、armeabi-v7a、x86_64、x86 四种架构的 librawshift.so，以及 X200s 专用的 ARM64 librawcodec.so。追加 `--portable-only` 可构建无原生库的通用模式 APK，最低 API 30。两种构建共用签名，输出到相邻的 rawcine_build 目录。
+
+通用 RAW 连拍可选自动、高速和兼容。RawWindow 按请求顺序和传感器时间戳配对，限制相机及写盘线程共同持有的帧数。PortableRate 按最短帧时、停顿和电平条件对镜头输出排序。历史页显示已保存照片之间的真实采集间隔。通用超分按实测曝光与细节选取参考帧。PortableNativeShift 用 Java 广域搜索复核 C++ 金字塔与局部网格，出现冲突时对候选位置再次验证。原生与专用版共用融合核心。根据机型公开的 Bayer、黑白电平、白平衡及颜色矩阵处理，输出宽高各翻倍的 Linear DNG 和 JPEG。历史页显示实际处理路径、有效帧和多帧覆盖面积。
+
+动态配准与融合可分别编译运行 tools/ShiftDynamicAlignTest.cpp 与 tools/ShiftDynamicMergeTest.cpp。主机 JNI 回归直接编译 native/portable_shift.cpp，生成 rawshift 共享库并在 JVM 启动时提供 java.library.path。用 javac --release 8 -sourcepath src 编译 tools/PortableNativeShiftTest.java 和 tools/NativeShiftCompareTest.java。前者接收新的暂存目录，追加 full 可运行 4096 × 3072 输入与完整 8192 × 6144 输出。后者对 10 组合成序列做位移和光度检验。建议 -Xmx1024m -XX:MaxDirectMemorySize=1024m。tools/PortableShiftJpegTest.java 单独覆盖 NV21、内存预算与条带并发。
+
+通用取景支持点按对焦与 16 种 LUT。PortableFocus 映射镜头方向、前摄镜像和可见裁切范围。PortableMonitor 在独立 GLES 线程处理取景，Log 实录由 PortableLog 提供缩小的同曲线画面，LUT 仅在预览端应用。可用 Android 35 的 android.jar 作编译与运行类路径，执行 tools/PortableFocusTest.java 和 tools/PortableMonitorTest.java。后者的输出目录可传给 tools/PortableMonitorGpuTest.py 做 GPU 回归。
 
 纯 Java 适配回归可在本目录下使用 JDK 17 运行。
 
 ```powershell
 $scratch = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
 $src = 'src/lab/x200s/raw'
-javac --release 8 -encoding UTF-8 -d $scratch.FullName "$src/PackedBayer.java" "$src/VideoChoice.java" tools/PackedBayerTest.java tools/VideoChoiceTest.java
+javac --release 8 -encoding UTF-8 -d $scratch.FullName "$src/PackedBayer.java" "$src/VideoChoice.java" tools/PackedBayerTest.java tools/VideoChoiceTest.java "$src/PortableRate.java" "$src/RawWindow.java" tools/PortableRateTest.java tools/RawWindowTest.java
 java -cp $scratch.FullName lab.x200s.raw.PackedBayerTest
 java -cp $scratch.FullName lab.x200s.raw.VideoChoiceTest
+java -cp $scratch.FullName lab.x200s.raw.PortableRateTest
+java -cp $scratch.FullName lab.x200s.raw.RawWindowTest
 ```
 
 ## 历史清理

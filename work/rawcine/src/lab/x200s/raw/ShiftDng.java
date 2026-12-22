@@ -201,7 +201,7 @@ final class ShiftDng implements AutoCloseable {
             longs(254,0);longs(256,w);longs(257,h);
             shorts(258,16,16,16);shorts(259,1);shorts(262,34892); // LinearRaw
             text(270,"RawFrame "+(hdr?"HDR ":"")+(portableShift?"Portable Shift":portable?"Portable":"Shift")+
-                    ", "+frames+(portableShift?" captured":"")+" frames, linear Rec.709 D65, "+
+                    ", "+frames+(portableShift?" registered":"")+" frames, linear Rec.709 D65, "+
                     (65536>>baseline)+" codes per unit, reference exposure in EXIF");
             text(271,make);text(272,model);
             longs(273,HEADER);shorts(274,orientation);shorts(277,3);

@@ -1,4 +1,4 @@
-"""Build the debug probe on Windows with JDK 17 and Android SDK 35. No Gradle."""
+"""Build RawFrame on Windows with JDK 17, LLVM and Android SDK 35. No Gradle."""
 import csv
 import os
 from pathlib import Path
@@ -76,11 +76,26 @@ def compile_native(tmp):
         "-I",tmp,"-I",JDK/"include","-c",ROOT/"native"/"encoder.cpp","-o",tmp/"codec.o")
     run(llvm/"ld.lld.exe","-shared","--no-undefined","-z","max-page-size=16384",
         "-z","noexecstack","-soname","librawcodec.so","-o",out,tmp/"codec.o")
-    return out
+    libs={"arm64-v8a/librawcodec.so":out}
+    # This separate JNI library has no dependency on the X200s codec, C++
+    # runtime or NDK platform libraries. Build it for each supported ABI.
+    for abi,target in (("arm64-v8a","aarch64-linux-android30"),
+                       ("armeabi-v7a","armv7a-linux-androideabi30"),
+                       ("x86_64","x86_64-linux-android30"),("x86","i686-linux-android30")):
+        unit=tmp/(abi+".o")
+        library=tmp/(abi+"-rawshift.so")
+        run(llvm/"clang++.exe","-target",target,"-O3","-ffreestanding","-fno-builtin",
+            "-fno-exceptions","-fno-rtti","-fno-stack-protector","-fno-unwind-tables",
+            "-fno-asynchronous-unwind-tables","-fPIC","-nostdlib","-std=c++17","-fvisibility=hidden",
+            "-I",tmp,"-I",JDK/"include","-c",ROOT/"native"/"portable_shift.cpp","-o",unit)
+        run(llvm/"ld.lld.exe","-shared","--no-undefined","-z","max-page-size=16384",
+            "-z","noexecstack","-soname","librawshift.so","-o",library,unit)
+        libs[abi+"/librawshift.so"]=library
+    return libs
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--portable-only", action="store_true", help="Omit the arm64 X200s library for other ABIs")
+    parser.add_argument("--portable-only", action="store_true", help="Build a Java-only compatibility APK without native libraries")
     args=parser.parse_args()
     for tool in (JAVA, JAVAC, KEYTOOL, AAPT, ALIGN, D8, SIGNER, PLATFORM):
         if not tool.is_file():
@@ -109,7 +124,8 @@ def main():
         raise RuntimeError("D8 did not produce classes.dex")
     with zipfile.ZipFile(raw, "a") as archive:
         if native:
-            archive.write(native,"lib/arm64-v8a/librawcodec.so",compress_type=zipfile.ZIP_DEFLATED)
+            for name,library in native.items():
+                archive.write(library,"lib/"+name,compress_type=zipfile.ZIP_DEFLATED)
         for p in sorted(dex.glob("classes*.dex")):
             archive.write(p, p.name, compress_type=zipfile.ZIP_DEFLATED)
     aligned, signed = tmp / "aligned.zip", tmp / "verified.zip"

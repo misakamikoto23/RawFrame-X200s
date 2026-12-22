@@ -136,12 +136,13 @@ inline bool invert(const float* a,float* b){
 // The independent reference reconstruction also supplies the motion guide.
 // Interpolate green along the smoother direction, then interpolate R-G and
 // B-G on their own lattices. Reflect the border without changing CFA phase.
-inline void reference(Tile& t,const unsigned short* frame,const Camera& cam,int cfa,int x0,int y0){
+inline void reference(Tile& t,const unsigned short* frame,const Camera& cam,int cfa,int x0,int y0,
+                      int width=W,int height=H){
     for(int y=0;y<TY;y++){
-        auto row=frame+reflect(y0+y-B,H)*W;
+        auto row=frame+reflect(y0+y-B,height)*width;
         for(int x=0;x<TX;x++){
             int k=2*(y&1)+(x&1);
-            t.raw[y][x]=cam.value(row[reflect(x0+x-B,W)],k);
+            t.raw[y][x]=cam.value(row[reflect(x0+x-B,width)],k);
         }
     }
     for(int y=1;y<TY-1;y++)for(int x=1;x<TX-1;x++){
@@ -233,27 +234,43 @@ struct Footprint {
         }
     }
 };
-inline Motion modelAt(const Grid& grid,float x,float y){
+// Both layouts share the same reconstruction and highlight logic. The fixed
+// layout keeps the original 4096x3072 grid ABI and compile-time strides.
+struct FixedLayout {
+    using MotionGrid=Grid;
+    static constexpr int width=W,height=H,gw=GW,gh=GH;
+    static const Grid& at(const void* grids,int i){return static_cast<const Grid*>(grids)[i];}
+    static const Motion& cell(const Grid& g,int i,int j){return g.cells[j][i];}
+    static Motion motion(const Grid& g,float x,float y){return sample(g,x,y);}
+};
+template<class Layout>
+inline Motion modelAt(const typename Layout::MotionGrid& grid,float x,float y,const Layout& layout){
     // When a saturated region has no local contrast, align() still stores
     // the fitted camera transform at the zero-confidence grid centers.
-    float u=small(GW-1,large(0,(x-31.5f)/STEP)),v=small(GH-1,large(0,(y-31.5f)/STEP));
+    float u=small(layout.gw-1,large(0,(x-31.5f)/STEP)),v=small(layout.gh-1,large(0,(y-31.5f)/STEP));
     int i=int(u),j=int(v);
-    if(i>=GW-1)--i;
-    if(j>=GH-1)--j;
+    if(i>=layout.gw-1)--i;
+    if(j>=layout.gh-1)--j;
     u-=i;v-=j;
-    const Motion& a=grid.cells[j][i];const Motion& b=grid.cells[j][i+1];
-    const Motion& c=grid.cells[j+1][i];const Motion& d=grid.cells[j+1][i+1];
+    const Motion& a=layout.cell(grid,i,j);const Motion& b=layout.cell(grid,i+1,j);
+    const Motion& c=layout.cell(grid,i,j+1);const Motion& d=layout.cell(grid,i+1,j+1);
     float wa=(1-u)*(1-v),wb=u*(1-v),wc=(1-u)*v,wd=u*v;
     return {wa*a.dx+wb*b.dx+wc*c.dx+wd*d.dx,
             wa*a.dy+wb*b.dy+wc*c.dy+wd*d.dy,.52f};
 }
-template<bool HDR>
+inline Motion modelAt(const Grid& grid,float x,float y){
+    return modelAt(grid,x,y,FixedLayout{});
+}
+template<bool HDR,class Layout>
 inline void scatter(Tile& t,const unsigned short* frame,const Camera& cam,int cfa,
-                    int x0,int y0,const Grid* grid,const Camera& ref){
+                    int x0,int y0,const typename Layout::MotionGrid* grid,const Camera& ref,const Layout& layout){
     // Use globally anchored source blocks, independent of tile and strip
     // boundaries. Evaluate the inverse flow near each block's center.
+    const int width=layout.width,height=layout.height;
     float minX=0,maxX=0,minY=0,maxY=0;
-    bool allowModel=HDR&&grid&&cam.ratio>1.25f*ref.ratio&&grid->inliers>=192&&grid->confidence>.22f;
+    // 192/3072 of the original grid. Require at least four cells on tiny sensors.
+    int enough=(layout.gw*layout.gh+15)/16;
+    bool allowModel=HDR&&grid&&cam.ratio>1.25f*ref.ratio&&grid->inliers>=(enough<4?4:enough)&&grid->confidence>.22f;
     bool shorter=grid&&cam.ratio>1.025f*ref.ratio;
     RGB ceiling;
     if(HDR||shorter){
@@ -263,9 +280,9 @@ inline void scatter(Tile& t,const unsigned short* frame,const Camera& cam,int cf
     if(grid){
         minX=minY=1.e5f;maxX=maxY=-1.e5f;
         for(int j=y0/STEP-1;j<=y0/STEP+1;j++)for(int i=x0/STEP-1;i<=x0/STEP+1;i++){
-            if(i<0||i>=GW||j<0||j>=GH)continue;
-            const Motion& m=grid->cells[j][i];
-            if(!((m.confidence>0||allowModel)&&magnitude(m.dx)<W&&magnitude(m.dy)<H))continue;
+            if(i<0||i>=layout.gw||j<0||j>=layout.gh)continue;
+            const Motion& m=layout.cell(*grid,i,j);
+            if(!((m.confidence>0||allowModel)&&magnitude(m.dx)<width&&magnitude(m.dy)<height))continue;
             minX=small(minX,m.dx);maxX=large(maxX,m.dx);minY=small(minY,m.dy);maxY=large(maxY,m.dy);
         }
         if(minX>maxX)return;
@@ -274,29 +291,32 @@ inline void scatter(Tile& t,const unsigned short* frame,const Camera& cam,int cf
     int right=x0+TW+nearest(maxX)+4,bottom=y0+TH+nearest(maxY)+4;
     if(left<0)left=0;
     if(top<0)top=0;
-    if(right>W)right=W;
-    if(bottom>H)bottom=H;
+    if(right>width)right=width;
+    if(bottom>height)bottom=height;
     for(int by=top;by<bottom;by+=8)for(int bx=left;bx<right;bx+=8){
         Motion m={0,0,1};
         bool model=false;
         if(grid){
-            m=sample(*grid,bx+3.5f-grid->dx,by+3.5f-grid->dy);
+            m=layout.motion(*grid,bx+3.5f-grid->dx,by+3.5f-grid->dy);
             if(allowModel&&m.confidence<.3f){
-                m=modelAt(*grid,bx+3.5f-grid->dx,by+3.5f-grid->dy);
+                m=modelAt(*grid,bx+3.5f-grid->dx,by+3.5f-grid->dy,layout);
                 model=true;
             }
-            if(!(m.confidence>.04f&&magnitude(m.dx)<W&&magnitude(m.dy)<H))continue;
-            m=model?modelAt(*grid,bx+3.5f-m.dx,by+3.5f-m.dy):sample(*grid,bx+3.5f-m.dx,by+3.5f-m.dy);
-            if(!(m.confidence>.04f&&magnitude(m.dx)<W&&magnitude(m.dy)<H))continue;
+            if(!(m.confidence>.04f&&magnitude(m.dx)<width&&magnitude(m.dy)<height))continue;
+            m=model?modelAt(*grid,bx+3.5f-m.dx,by+3.5f-m.dy,layout):layout.motion(*grid,bx+3.5f-m.dx,by+3.5f-m.dy);
+            if(!(m.confidence>.04f&&magnitude(m.dx)<width&&magnitude(m.dy)<height))continue;
         }
         Footprint f;f.make(m.dx,m.dy);
         int refX=bx-x0-nearest(m.dx),refY=by-y0-nearest(m.dy);
         for(int y=0;y<8;y+=2)for(int x=0;x<8;x+=2){
+            // Partial 8x8 blocks at the right and bottom still have complete
+            // Bayer cells because both input dimensions are even.
+            if(bx+x>=width||by+y>=height)continue;
             int rx=refX+x,ry=refY+y;
             if(rx< -3||ry< -3||rx>TW+1||ry>TH+1)continue;
-            const unsigned short* row=frame+(by+y)*W+bx+x;
+            const unsigned short* row=frame+(by+y)*width+bx+x;
             float v[4]={cam.value(row[0],0),cam.value(row[1],1),
-                        cam.value(row[W],2),cam.value(row[W+1],3)};
+                        cam.value(row[width],2),cam.value(row[width+1],3)};
             float r=v[cfa],b=v[cfa^3],ga=v[cfa^1],gb=v[cfa^2],g=.5f*(ga+gb);
             float q=1.f;
             float wr=1,wga=1,wgb=1,wb=1;
@@ -414,13 +434,13 @@ inline void protect(float& r,float& g,float& b,float hr,float hg,float hb){
 }
 inline void output(const Tile& t,int x0,int y0,int begin,int end,int height,const float* c,
                    unsigned char* out,int* supported,bool hdr,const Camera& cam,int cfa,
-                   unsigned short* rgb,int rgbY,float units){
-    for(int y=begin;y<end;y++)for(int x=0;x<TW;x++){
+                    unsigned short* rgb,int rgbY,float units,int width){
+    for(int y=begin;y<end;y++)for(int x=0;x<TW&&x0+x<width;x++){
         const Support& s=t.support[(y+4)*(TW+8)+x+4];
         // Repeated identical poses do not constitute subpixel coverage.
         float confidence=s.coverage();
         if(supported&&confidence>=.5f)++*supported;
-        int index=2*(y0+y)*(W*2)+2*(x0+x);
+        int index=2*(y0+y)*(width*2)+2*(x0+x);
         float sumY=0,sumR=0,sumB=0;
         for(int j=0;j<2;j++)for(int i=0;i<2;i++){
             // Same field of view as the original sensor. Output centers lie
@@ -469,22 +489,22 @@ inline void output(const Tile& t,int x0,int y0,int begin,int end,int height,cons
             if(bright)protect(r,g,z,hr,hg,hb);
             float lr=dot(c,r,g,z),lg=dot(c+3,r,g,z),lb=dot(c+6,r,g,z);
             if(rgb){
-                auto p=rgb+3*((2*(rgbY+y)+j)*2*W+2*(x0+x)+i);
+                auto p=rgb+3*((2*(rgbY+y)+j)*2*width+2*(x0+x)+i);
                 p[0]=linear(lr,units);p[1]=linear(lg,units);p[2]=linear(lb,units);
             }
+            if(!out)continue;
             float red=t.tone.encode(lr,hdr),green=t.tone.encode(lg,hdr),blue=t.tone.encode(lb,hdr);
             float l=.299f*red+.587f*green+.114f*blue;
-            out[index+j*2*W+i]=code(l);
+            out[index+j*2*width+i]=code(l);
             sumY+=l;sumR+=red;sumB+=blue;
         }
         // JPEG full-range BT.601. NV21 stores V first, then U.
-        int uv=4*W*height+(y0+y)*2*W+2*(x0+x);
+        if(!out)continue;
+        int uv=4*width*height+(y0+y)*2*width+2*(x0+x);
         out[uv]=code(128.f+.17831669f*(sumR-sumY));
         out[uv+1]=code(128.f+.14108352f*(sumB-sumY));
     }
 }
-} // namespace merge_detail
-
 // count contiguous grids, count x 19 floats: black[4], white, gains[4], row-major
 // camera-to-linear-709[9], exposure factor. Frame zero is the reference.
 // y0 and rows count original RAW rows. By default nv21 points at a full
@@ -492,26 +512,29 @@ inline void output(const Tile& t,int x0,int y0,int begin,int end,int height,cons
 // Optional RGB always contains just the stripe: linear Rec.709 D65, interleaved
 // uint16, 1.0 = 8192 >> extraStops. Wide HDR brackets keep more linear
 // headroom. The JPEG shoulder always operates on the original scene values.
-inline bool merge(const unsigned short* const* frames,const Grid* grids,const float* metadata,
-                  int cfa,int y0,int rows,unsigned char* nv21,void* scratch,bool compact=false,int* supported=nullptr,
-                  int count=16,bool hdr=false,unsigned short* rgb=nullptr,int extraStops=0){
-    using namespace merge_detail;
-    if((count!=16&&count!=32&&count!=48&&count!=64)||!frames||!frames[0]||!grids||!metadata||!nv21||!scratch||
+template<class Layout>
+inline bool render(const unsigned short* const* frames,const void* grids,const float* metadata,
+                   int cfa,int y0,int rows,unsigned char* nv21,void* scratch,bool compact,int* supported,
+                   int count,bool hdr,unsigned short* rgb,int extraStops,const Layout& layout){
+    const int width=layout.width,height=layout.height;
+    if((count!=16&&count!=32&&count!=48&&count!=64)||!frames||!frames[0]||!grids||!metadata||(!nv21&&!rgb)||!scratch||
        (reinterpret_cast<__UINTPTR_TYPE__>(scratch)&15)||(reinterpret_cast<__UINTPTR_TYPE__>(rgb)&1)||
        extraStops<0||extraStops>2||(extraStops&&(!hdr||count!=48))||
-       cfa<0||cfa>3||y0<0||y0>=H||rows<=0||rows>H-y0)return false;
+       cfa<0||cfa>3||y0<0||y0>=height||rows<=0||rows>height-y0)return false;
     const float units=float(8192>>extraStops);
     if(supported)*supported=0;
     float inverse[9];
     if(!invert(metadata+9,inverse))return false;
     Camera cameras[64];bool use[64];
+    const typename Layout::MotionGrid* motion[64];
     for(int i=0;i<count;i++){
-        use[i]=frames[i]&&(!i||grids[i].valid)&&cameras[i].init(metadata+19*i,inverse);
+        motion[i]=i?&layout.at(grids,i):nullptr;
+        use[i]=frames[i]&&(!i||motion[i]->valid)&&cameras[i].init(metadata+19*i,inverse);
     }
     if(!use[0])return false;
     Tile& t=*static_cast<Tile*>(scratch);
-    t.tone.init();
-    for(int y=y0/TH*TH;y<y0+rows;y+=TH)for(int x=0;x<W;x+=TW){
+    if(nv21)t.tone.init();
+    for(int y=y0/TH*TH;y<y0+rows;y+=TH)for(int x=0;x<width;x+=TW){
         for(auto& channel:t.channel)for(Bin& v:channel){v.sum=0;v.w=0;}
         for(Support& s:t.support){s.weight=s.cx=s.sx=s.cy=s.sy=s.power=0;}
         for(Highlights& h:t.highlights){
@@ -522,14 +545,23 @@ inline bool merge(const unsigned short* const* frames,const Grid* grids,const fl
             e.trust=0;
             for(Bin& b:e.color)b.w=b.sum=0;
         }
-        reference(t,frames[0],cameras[0],cfa,x,y);
+        reference(t,frames[0],cameras[0],cfa,x,y,width,height);
         for(int i=0;i<count;i++)if(use[i]){
-            if(hdr)scatter<true>(t,frames[i],cameras[i],cfa,x,y,i?grids+i:nullptr,cameras[0]);
-            else scatter<false>(t,frames[i],cameras[i],cfa,x,y,i?grids+i:nullptr,cameras[0]);
+            if(hdr)scatter<true>(t,frames[i],cameras[i],cfa,x,y,motion[i],cameras[0],layout);
+            else scatter<false>(t,frames[i],cameras[i],cfa,x,y,motion[i],cameras[0],layout);
         }
         output(t,x,compact?y-y0:y,y0>y?y0-y:0,y+TH>y0+rows?y0+rows-y:TH,
-               compact?rows:H,metadata+9,nv21,supported,hdr,cameras[0],cfa,rgb,y-y0,units);
+               compact?rows:height,metadata+9,nv21,supported,hdr,cameras[0],cfa,rgb,y-y0,units,width);
     }
     return true;
+}
+} // namespace merge_detail
+
+inline bool merge(const unsigned short* const* frames,const Grid* grids,const float* metadata,
+                  int cfa,int y0,int rows,unsigned char* nv21,void* scratch,bool compact=false,int* supported=nullptr,
+                  int count=16,bool hdr=false,unsigned short* rgb=nullptr,int extraStops=0){
+    if(!nv21)return false;
+    return merge_detail::render(frames,grids,metadata,cfa,y0,rows,nv21,scratch,compact,supported,
+                                count,hdr,rgb,extraStops,merge_detail::FixedLayout{});
 }
 } // namespace shift

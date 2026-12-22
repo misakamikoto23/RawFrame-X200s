@@ -23,7 +23,8 @@ final class DeviceCatalog {
     static final class Output {
         final int format;
         final Size size;
-        Output(int f,Size s){format=f;size=s;}
+        final PortableRate rate;
+        Output(int f,Size s,PortableRate rate){format=f;size=s;this.rate=rate;}
         String name(){
             switch(format){
                 case ImageFormat.RAW_SENSOR:return "RAW_SENSOR";
@@ -40,10 +41,39 @@ final class DeviceCatalog {
     private static void append(Set<Size> all,Size[] sizes){
         if(sizes!=null)for(Size s:sizes)if(s!=null&&s.getWidth()>0&&s.getHeight()>0)all.add(s);
     }
+    private static <T> T read(CameraCharacteristics c,CameraCharacteristics.Key<T> key){
+        try{return c.get(key);}catch(RuntimeException e){return null;}
+    }
+    private static boolean dynamicWhite(CameraCharacteristics c){
+        try{
+            List<CaptureResult.Key<?>> keys=c.getAvailableCaptureResultKeys();
+            return keys!=null&&keys.contains(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL);
+        }catch(RuntimeException e){return false;}
+    }
+    private static boolean exposureKeys(CameraCharacteristics c){
+        try{
+            int[] modes=read(c,CONTROL_AE_AVAILABLE_MODES);
+            if(modes!=null&&modes.length>0&&!has(modes,CaptureRequest.CONTROL_AE_MODE_OFF))return false;
+            List<CaptureRequest.Key<?>> keys=c.getAvailableCaptureRequestKeys();
+            return keys!=null&&keys.contains(CaptureRequest.CONTROL_AE_MODE)
+                &&keys.contains(CaptureRequest.SENSOR_EXPOSURE_TIME)&&keys.contains(CaptureRequest.SENSOR_SENSITIVITY)
+                &&keys.contains(CaptureRequest.SENSOR_FRAME_DURATION);
+        }catch(RuntimeException e){return false;}
+    }
+    private static PortableRate timing(StreamConfigurationMap map,int fmt,Size size,
+                                       boolean highOnly,Integer white,boolean dynamic){
+        if(fmt==ImageFormat.JPEG)return null;
+        long min=0,stall=-1;
+        try{min=map.getOutputMinFrameDuration(fmt,size);}catch(RuntimeException ignored){}
+        try{stall=map.getOutputStallDuration(fmt,size);}catch(RuntimeException ignored){}
+        int bits=fmt==ImageFormat.RAW_SENSOR?16:fmt==ImageFormat.RAW12?12:10;
+        return new PortableRate(pixels(size),bits,highOnly,min,stall,white==null?0:white,dynamic);
+    }
     static final class Lens {
         final String id,physical,key,name;
         final CameraCharacteristics info;
         final List<Output> outputs=new ArrayList<>();
+        private final Output fast;
         final List<PortableVideo.Option> video;
         final List<PortableVideo.Option> hlg=new ArrayList<>();
         final List<Output> logSources=new ArrayList<>();
@@ -55,21 +85,31 @@ final class DeviceCatalog {
         Lens(String id,String physical,CameraCharacteristics c){
             this.id=id;this.physical=physical;info=c;
             key=physical==null?id:id+"/"+physical;
-            Integer rotation=c.get(SENSOR_ORIENTATION);angle=rotation==null?90:rotation;
-            front=Integer.valueOf(LENS_FACING_FRONT).equals(c.get(LENS_FACING));
-            float[] mm=c.get(LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+            Integer rotation=read(c,SENSOR_ORIENTATION);angle=rotation==null?90:rotation;
+            front=Integer.valueOf(LENS_FACING_FRONT).equals(read(c,LENS_FACING));
+            float[] mm=read(c,LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
             name=(front?"前置":"后置")+" "+key+(mm==null||mm.length==0?"":String.format(Locale.US," · %.1f mm",mm[0]));
             StreamConfigurationMap map=c.get(SCALER_STREAM_CONFIGURATION_MAP);
             if(map==null)throw new IllegalArgumentException("没有输出表");
-            Size[] surface=map.getOutputSizes(SurfaceTexture.class);
+            Size[] surface=null;
+            try{surface=map.getOutputSizes(SurfaceTexture.class);}catch(RuntimeException ignored){}
+            if(surface==null||surface.length==0)surface=map.getOutputSizes(ImageFormat.PRIVATE);
             if(surface!=null)for(Size s:surface)if(s!=null&&pixels(s)>0)previews.add(s);
             if(previews.isEmpty())throw new IllegalArgumentException("无取景尺寸");
             StringBuilder text=new StringBuilder(name).append("\n");
-            int[] formats=map.getOutputFormats();
+            text.append("AF 模式 ").append(Arrays.toString(read(c,CONTROL_AF_AVAILABLE_MODES)))
+                .append("  ·  对焦区域上限 ").append(read(c,CONTROL_MAX_REGIONS_AF))
+                .append("  ·  最近对焦屈光度 ").append(read(c,LENS_INFO_MINIMUM_FOCUS_DISTANCE)).append("\n");
+            Integer white=read(c,SENSOR_INFO_WHITE_LEVEL);
+            boolean dynamic=dynamicWhite(c),nativeRaw=false;
+            int[] formats=null;
+            try{formats=map.getOutputFormats();}catch(RuntimeException ignored){}
+            List<PortableRate> rates=new ArrayList<>();
+            // Query every public format, even on HALs with incomplete format lists.
             for(int fmt:new int[]{ImageFormat.RAW_SENSOR,ImageFormat.RAW12,ImageFormat.RAW10,ImageFormat.JPEG}){
-                if(!has(formats,fmt))continue;
-                Set<Size> unique=new LinkedHashSet<>();
-                try{append(unique,map.getOutputSizes(fmt));}catch(RuntimeException ignored){}
+                Set<Size> regular=new LinkedHashSet<>();
+                try{append(regular,map.getOutputSizes(fmt));}catch(RuntimeException ignored){}
+                Set<Size> unique=new LinkedHashSet<>(regular);
                 try{append(unique,map.getHighResolutionOutputSizes(fmt));}catch(RuntimeException ignored){}
                 List<Size> sizes=new ArrayList<>(unique);
                 sizes.sort((a,b)->Long.compare(pixels(b),pixels(a)));
@@ -77,27 +117,43 @@ final class DeviceCatalog {
                 sizes.sort(Comparator.comparingInt(s->pixels(s)>26000000L?1:0));
                 for(Size s:sizes){
                     if((fmt==ImageFormat.RAW10||fmt==ImageFormat.RAW12)&&((s.getWidth()&3)!=0||(s.getHeight()&1)!=0))continue;
-                    Output output=new Output(fmt,s);
+                    PortableRate rate=timing(map,fmt,s,!regular.contains(s),white,dynamic);
+                    Output output=new Output(fmt,s,rate);
                     outputs.add(output);
-                    if(output.raw())text.append(output.label()).append("\n");
+                    if(rate!=null)rates.add(rate);
+                    if(fmt==ImageFormat.RAW_SENSOR)nativeRaw=true;
                 }
             }
-            if(!hasRaw())text.append("无公开可读 RAW\n");
+            if(rates.isEmpty()){
+                fast=null;text.append("无公开可读 RAW\n");
+            }else{
+                Output initial=outputs.get(PortableRate.balanced(rates));
+                // JPEG follows all RAW modes and never participates in the ranking.
+                outputs.subList(0,rates.size()).sort(Comparator.comparing(o->o.rate));
+                fast=outputs.get(0);
+                outputs.remove(initial);outputs.add(0,initial);
+                text.append("默认  ·  ").append(initial.label()).append("\n连拍优先  ·  ").append(fast.label())
+                    .append("\n按最短帧时与停顿估算，未含取景、处理与写盘。默认兼顾像素和电平。\n");
+                for(Output o:outputs)if(o.raw())text.append(o.label()).append("\n  ").append(o.rate.detail()).append("\n");
+            }
             if(has(formats,ImageFormat.RAW_PRIVATE))text.append("RAW_PRIVATE 仅厂商处理\n");
-            text.append("白电平 ").append(c.get(SENSOR_INFO_WHITE_LEVEL)).append(" · CFA ").append(c.get(SENSOR_INFO_COLOR_FILTER_ARRANGEMENT)).append("\n");
+            text.append("白电平 ").append(white).append(dynamic?"（可动态回报）":"")
+                .append(" · CFA ").append(read(c,SENSOR_INFO_COLOR_FILTER_ARRANGEMENT)).append("\n");
             List<PortableVideo.Option> opts;
             try{opts=PortableVideo.options(c);}catch(RuntimeException e){opts=Collections.emptyList();}
             video=opts;
-            boolean manualSensor=false;
-            try{
-                manualSensor=has(c.get(REQUEST_AVAILABLE_CAPABILITIES),REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR)
-                    &&c.get(SENSOR_INFO_EXPOSURE_TIME_RANGE)!=null&&c.get(SENSOR_INFO_SENSITIVITY_RANGE)!=null
-                    &&c.get(SENSOR_INFO_MAX_FRAME_DURATION)!=null;
-                for(Output o:outputs)if(o.raw()&&pixels(o.size)<=26000000L
+            boolean advertised=has(read(c,REQUEST_AVAILABLE_CAPABILITIES),REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR);
+            android.util.Range<Long> time=read(c,SENSOR_INFO_EXPOSURE_TIME_RANGE);
+            android.util.Range<Integer> gain=read(c,SENSOR_INFO_SENSITIVITY_RANGE);
+            Long maxFrame=read(c,SENSOR_INFO_MAX_FRAME_DURATION);
+            manual=(advertised||exposureKeys(c))&&time!=null&&time.getLower()>0
+                &&gain!=null&&gain.getLower()>0&&maxFrame!=null&&maxFrame>=time.getLower();
+            if(manual&&!advertised)text.append("手动曝光  ·  按请求键与参数范围试用，需实拍核验\n");
+            for(Output o:outputs)try{
+                if(o.raw()&&pixels(o.size)<=26000000L
                         &&PortableLog.supports(c,o.format,o.size.getWidth(),o.size.getHeight())
                         &&!logOptions(o).isEmpty())logSources.add(o);
             }catch(RuntimeException|LinkageError ignored){}
-            manual=manualSensor;
             try{hlg.addAll(PortableHlg.options(c,video));}catch(RuntimeException|LinkageError ignored){}
             String avc=null,hevc=null;
             for(PortableVideo.Option o:video){
@@ -115,9 +171,15 @@ final class DeviceCatalog {
             }
             text.append(any?"\n":"未匹配可用的 RAW 与进程内存范围\n");
             description=text.toString();
-            rank=(hasRaw()?0:16)+(front?8:0)+(physical==null?0:3)+(hasRaw()&&outputs.get(0).format!=ImageFormat.RAW_SENSOR?1:0);
+            rank=(hasRaw()?0:16)+(front?8:0)+(physical==null?0:3)+(hasRaw()&&!nativeRaw?1:0);
         }
         boolean hasRaw(){return !outputs.isEmpty()&&outputs.get(0).raw();}
+        Output fastRaw(){return fast;}
+        String rateLabel(Output o){
+            return o==null||o.rate==null?"":(o==fast?"连拍优先 · ":"")+o.rate.label();
+        }
+        long minFrameNs(Output o){return o==null||o.rate==null?0:o.rate.minNs;}
+        long stallNs(Output o){return o==null||o.rate==null?0:Math.max(0,o.rate.stallNs);}
         String logReason(){
             return !hasRaw()?"镜头未公开 RAW":video.isEmpty()?"无匹配的视频编码器":"未匹配 Bayer 校准、尺寸或编码档位";
         }
@@ -133,11 +195,8 @@ final class DeviceCatalog {
                 &&PortableShift.supports(info,o.format,o.size.getWidth(),o.size.getHeight(),n);
         }
         int rawRate(Output o){
-            try{
-                long ns=info.get(SCALER_STREAM_CONFIGURATION_MAP).getOutputMinFrameDuration(o.format,o.size);
-                if(ns>0)return (int)Math.max(1,1_001_000_030L/ns);
-            }catch(RuntimeException ignored){}
-            return 0;
+            long ns=minFrameNs(o);
+            return ns>0?(int)Math.max(1,1_001_000_030L/ns):0;
         }
         List<PortableVideo.Option> logOptions(Output o){
             List<PortableVideo.Option> choices=new ArrayList<>();
@@ -216,6 +275,8 @@ final class DeviceCatalog {
             }catch(RuntimeException|LinkageError ex){calibrated=false;}
         }
         pro=calibrated&&p010;
+        text.append("\n通用超分  ·  ").append(PortableNativeShift.available()?
+            "C++ 局部配准 / Java 广域复核":"Java 仿射兼容").append("\n");
         text.append("\n4K30 HEVC Main10 / P010  ·  ").append(p010?"已声明":"未匹配")
             .append("\n推荐  ·  ").append(pro?"X200s 专用模式":"通用模式").append("\n通用录像无音轨。Log 和 HDR 须通过实际开流与保存检查。");
         report=text.toString();

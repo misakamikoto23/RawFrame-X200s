@@ -46,6 +46,20 @@ final class PortableShot {
     private int fallbackCount;
     private long bytesTotal,firstNs,lastNs;
     int saved;
+    private final PortableRaw.Cache cache=new PortableRaw.Cache();
+    private long maxIntervalNs;
+    private int intervals,focusSamples,movingFrames;
+    private float closest,furthest;
+    void queueInfo(int depth,long minNs,long stallNs,String fallback)throws Exception{
+        report.put("burstDepth",depth).put("rawMinFrameNs",minNs).put("rawStallNs",stallNs);
+        if(fallback!=null&&!fallback.isEmpty())report.put("burstFallback",fallback);
+    }
+    String rate(){
+        if(intervals<1||intervals!=saved-1||lastNs<=firstNs)return "";
+        return String.format(Locale.US,"%.1f fps · %.1f ms",intervals*1e9/(lastNs-firstNs),
+            (lastNs-firstNs)/1e6/intervals);
+    }
+
     private PortableHdr hdr;
     private String hdrError;
     private volatile PortableShift shift;
@@ -56,7 +70,7 @@ final class PortableShot {
         if(count==ShiftBracket.HDR)report.put("bracketStops",stops).put("bracketEv",new org.json.JSONArray(ShiftBracket.order(stops)));
         MovieTake.json(dir,"capture.json",report);
         shift=new PortableShift(context,camera,format,width,height,degrees,dir,count,stops);
-        shift.progress=progress;
+        shift.cache(cache);shift.progress=progress;
         try{
             CameraCharacteristics logical=lens.physical==null?camera:
                 context.getSystemService(CameraManager.class).getCameraCharacteristics(lens.id);
@@ -69,8 +83,11 @@ final class PortableShot {
         motion.request(b,true);
         try{return b.build();}finally{motion.request(b,false);}
     }
-    void addShift(Image im,CaptureResult data,TotalCaptureResult total)throws Exception{
-        if(motion!=null)motion.onFrame(saved-1,data,total);
+    // Sensor events and optional OIS metadata stay on the Camera2 looper.
+    void motionFrame(int index,CaptureResult data,TotalCaptureResult total){
+        if(motion!=null)motion.onFrame(index,data,total);
+    }
+    void addShift(Image im,CaptureResult data)throws Exception{
         shift.add(im,data,saved-1);
     }
     void cancelShift(){
@@ -84,6 +101,7 @@ final class PortableShot {
         motion=null;
     }
     String finishShift()throws Exception{
+        cache.clear();
         finishMotion();
         String result=shift.finish(report);
         report.put("shiftComplete",true);
@@ -94,6 +112,7 @@ final class PortableShot {
         if(dir.getUsableSpace()<RESERVE+24L*width*height)
             throw new IOException("HDR 空间不足，请腾出空间后再拍");
         hdr=new PortableHdr(context,camera,format,width,height,degrees,dir);
+        hdr.cache=cache;
     }
     void addHdr(Image image,CaptureResult metadata,ShiftBracket plan){
         if(hdr==null||hdrError!=null)return;
@@ -106,6 +125,7 @@ final class PortableShot {
         }catch(Exception|OutOfMemoryError e){hdrError=PortableCamera.why(e);}
     }
     String finishHdr()throws Exception{
+        cache.clear();
         if(hdr==null)throw new IOException("HDR 未启动");
         if(hdrError!=null)throw new IOException(hdrError);
         String result=hdr.finish(report);
@@ -135,7 +155,7 @@ final class PortableShot {
         if(!dir.mkdir())throw new IOException("无法新建拍摄目录");
         Files.write(new File(dir,".rawframe").toPath(),id.getBytes(StandardCharsets.UTF_8),
                 StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE);
-        report.put("version","1.15.0").put("id",id).put("cameraId",cameraId).put("device",Build.MODEL)
+        report.put("version","1.18.0").put("id",id).put("cameraId",cameraId).put("device",Build.MODEL)
                 .put("format",name).put("imageFormat",format).put("width",width).put("height",height)
                 .put("rotationDegrees",Math.floorMod(rotationDegrees,360)).put("exifOrientation",orientation)
                 .put("saved",0).put("stage","capturing").put("frames","frames.csv");
@@ -164,7 +184,7 @@ final class PortableShot {
         try{
             csv.write(("index,file,image_timestamp_ns,metadata_timestamp_ns,metadata_available,iso,exposure_ns,"+
                 "frame_duration_ns,source_row_stride,source_pixel_stride,dynamic_white,dynamic_black,"+
-                "wb_gains,neutral_color,storage,bytes,dng_error\n").getBytes(StandardCharsets.UTF_8));
+                "wb_gains,neutral_color,storage,bytes,dng_error,af_mode,af_state,focus_diopters,lens_state\n").getBytes(StandardCharsets.UTF_8));
         }catch(IOException e){csv.close();throw e;}
     }
     private static String describe(Exception e){
@@ -218,6 +238,7 @@ final class PortableShot {
         return w==width&&h==height||format==ImageFormat.JPEG&&w==height&&h==width;
     }
     String save(Image image,CaptureResult metadata)throws Exception{
+        cache.invalidate();
         if(closed||saved>=1_000_000||format==ImageFormat.JPEG&&saved>0)throw new IOException("当前拍摄组已结束");
         if(image==null||image.getFormat()!=format||!sizeMatches(image.getWidth(),image.getHeight()))
             throw new IOException("图像与所选格式或尺寸不符");
@@ -240,12 +261,12 @@ final class PortableShot {
             try{
                 if(metadata==null)throw new IOException("缺少对应拍摄参数");
                 if(matched!=null&&matched.longValue()!=time)throw new IOException("图像与拍摄参数时间戳不符");
-                storage=PortableRaw.write(file,image,camera,metadata,orientation);
+                storage=PortableRaw.write(file,image,camera,metadata,orientation,cache);
             }catch(IOException e){
                 error=describe(e);
                 if(!report.has("firstDngError"))report.put("firstDngError",error);
                 file=new File(dir,base+".raw");
-                try{PortableRaw.original(file,image);}
+                try{PortableRaw.original(file,image,cache);}
                 catch(IOException rawError){rawError.addSuppressed(e);throw rawError;}
                 storage=name+" · 原始 .raw";fallbackCount++;
             }
@@ -253,9 +274,17 @@ final class PortableShot {
         }
         int index=saved++;
         if(index==0)firstNs=time;
+        else if(time>lastNs){intervals++;maxIntervalNs=Math.max(maxIntervalNs,time-lastNs);}
         lastNs=time;bytesTotal+=bytes;
         Integer iso=get(metadata,CaptureResult.SENSOR_SENSITIVITY);
         Long exposure=get(metadata,CaptureResult.SENSOR_EXPOSURE_TIME);
+        Float distance=get(metadata,CaptureResult.LENS_FOCUS_DISTANCE);
+        if(distance!=null&&Float.isFinite(distance)&&distance>=0){
+            if(focusSamples++==0)closest=furthest=distance;
+            closest=Math.max(closest,distance);furthest=Math.min(furthest,distance);
+        }
+        Integer lensState=get(metadata,CaptureResult.LENS_STATE);
+        if(lensState!=null&&lensState==CaptureResult.LENS_STATE_MOVING)movingFrames++;
         String row=index+","+fileName+","+time+","+value(matched)+","+(metadata!=null)+","+
             value(iso)+","+value(exposure)+","+value(get(metadata,CaptureResult.SENSOR_FRAME_DURATION))+","+
             (jpeg?"":planes[0].getRowStride())+","+(jpeg?"":planes[0].getPixelStride())+","+
@@ -263,7 +292,9 @@ final class PortableShot {
             quote(value(get(metadata,CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL)))+","+
             quote(value(get(metadata,CaptureResult.COLOR_CORRECTION_GAINS)))+","+
             quote(value(get(metadata,CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)))+","+
-            quote(storage)+","+bytes+","+quote(error)+"\n";
+            quote(storage)+","+bytes+","+quote(error)+","+
+            value(get(metadata,CaptureResult.CONTROL_AF_MODE))+","+value(get(metadata,CaptureResult.CONTROL_AF_STATE))+","+
+            value(distance)+","+value(lensState)+"\n";
         csv.write(row.getBytes(StandardCharsets.UTF_8));
         if(index==0){
             report.put("firstIso",iso).put("firstExposureNs",exposure).put("firstStorage",storage);
@@ -275,12 +306,20 @@ final class PortableShot {
     void finish(String issue)throws Exception{
         if(closed)return;
         closed=true;
+        cache.clear();
         finishMotion();
         if(shift!=null){shift.close();shift=null;}
         if(hdr!=null){hdr.close();hdr=null;}
         IOException failure=null;
         try{try{csv.getFD().sync();}finally{csv.close();}}
         catch(IOException e){failure=e;report.put("timelineError",describe(e));}
+        if(!rate().isEmpty()){
+            report.put("captureFps",intervals*1e9/(lastNs-firstNs))
+                .put("meanIntervalMs",(lastNs-firstNs)/1e6/intervals).put("maxIntervalMs",maxIntervalNs/1e6);
+        }
+        if(focusSamples>0)report.put("focusSamples",focusSamples).put("focusMinDiopters",furthest)
+            .put("focusMaxDiopters",closest);
+        if(movingFrames>0)report.put("lensMovingFrames",movingFrames);
         report.put("saved",saved).put("rawFallbacks",fallbackCount).put("bytesTotal",bytesTotal)
               .put("firstNs",firstNs).put("lastNs",lastNs).put("issue",issue==null?"":issue)
               .put("stage",saved>0&&failure==null&&(issue==null||issue.isEmpty())?"finished":"interrupted");

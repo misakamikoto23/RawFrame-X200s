@@ -10,6 +10,10 @@ import java.nio.channels.WritableByteChannel;
 final class PackedBayer {
     final int width,height,stride,bits,rowBytes;
     private final ByteBuffer data;
+    // Per-plane, allocated lazily. A packed plane can be unpacked in many
+    // 64-row strips without allocating a fresh pair of arrays for each strip.
+    private byte[] src;
+    private short[] dst;
 
     PackedBayer(ByteBuffer source,int width,int height,int stride,int bits)throws IOException{
         if(source==null||width<1||height<1||stride<1||bits!=10&&bits!=12&&bits!=16)
@@ -42,10 +46,30 @@ final class PackedBayer {
 
     /** Copy exactly the reported number of pixels, without padding or rescaling codes. */
     void original(WritableByteChannel out)throws IOException{
-        for(int y=0;y<height;y++){
-            ByteBuffer b=row(y);
-            while(b.hasRemaining())if(out.write(b)<=0)throw new IOException("RAW 原始数据写入中断");
+        original(out,null);
+    }
+
+    void original(WritableByteChannel out,ByteBuffer scratch)throws IOException{
+        if(stride==rowBytes){
+            data.limit(rowBytes*height).position(0);
+            write(out,data);
+        }else if(scratch!=null&&scratch.capacity()>=rowBytes&&!scratch.isReadOnly()){
+            int chunk=scratch.capacity()/rowBytes;
+            ByteBuffer block=scratch.duplicate();
+            for(int y=0;y<height;){
+                int end=y+Math.min(chunk,height-y);
+                block.clear();
+                while(y<end)block.put(row(y++));
+                block.flip();
+                write(out,block);
+            }
+        }else{
+            // No scratch memory is required to preserve an original.
+            for(int y=0;y<height;y++)write(out,row(y));
         }
+    }
+    private static void write(WritableByteChannel out,ByteBuffer b)throws IOException{
+        while(b.hasRemaining())if(out.write(b)<=0)throw new IOException("RAW 原始数据写入中断");
     }
 
     /** Output is contiguous, unscaled 16-bit little-endian sensor samples for DngCreator. */
@@ -60,18 +84,25 @@ final class PackedBayer {
     /** Write at the caller's position without changing the buffer state. Supports a
      * reusable video buffer or a mapped temporary plane for multi-frame capture. */
     void unpackTo(ByteBuffer destination)throws IOException{
-        if(destination==null||destination.isReadOnly()||destination.remaining()<2L*width*height)
+        unpackRows(0,height,destination);
+    }
+    void unpackRows(int first,int rows,ByteBuffer destination)throws IOException{
+        if(first<0||rows<1||first>height-rows||destination==null||destination.isReadOnly()
+                ||destination.remaining()<2L*width*rows)
             throw new IOException("RAW 解包缓冲区无效");
         ByteBuffer out=destination.slice().order(ByteOrder.LITTLE_ENDIAN);
         if(bits==16){
-            for(int y=0;y<height;y++)out.put(row(y));
+            if(stride==rowBytes){
+                data.limit((first+rows)*stride).position(first*stride);
+                out.put(data);
+            }else for(int y=first;y<first+rows;y++)out.put(row(y));
             return;
         }
         // Bulk transfers keep the inner loop off direct-buffer JNI and bounds checks.
         ShortBuffer words=out.asShortBuffer();
-        byte[] src=new byte[rowBytes];
-        short[] dst=new short[width];
-        for(int y=0;y<height;y++){
+        if(src==null)src=new byte[rowBytes];
+        if(dst==null)dst=new short[width];
+        for(int y=first;y<first+rows;y++){
             row(y).get(src);
             if(bits==10){
                 for(int i=0,j=0;i<rowBytes;i+=5,j+=4){

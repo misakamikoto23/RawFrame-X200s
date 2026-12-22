@@ -69,7 +69,7 @@ final class ShiftShot {
         for(int i=0;i<target;i++)files[i]=new File(dir,String.format(Locale.US,"RAW_%02d.dng",i));
         plain.actual=0;plain.payload=CinemaDng.PIXELS;
         motion=new ShiftMotion(ctx,dir,logical,physical,lens,cam);
-        report.put("version","1.15.0").put("id",dir.getName()).put("lensId",lens).put("camera",Build.MODEL)
+        report.put("version","1.18.0").put("id",dir.getName()).put("lensId",lens).put("camera",Build.MODEL)
             .put("target",target).put("targetFps",1e9*target/timing.expectedNs).put("orientationExif",orientation).put("cfa",cfa)
             .put("plannedNs",timing.expectedNs).put("timeoutMs",timing.timeoutMs)
             .put("hdrRequested",hdr!=null).put("bracketStops",hdr==null?0:hdr.stops)

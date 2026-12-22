@@ -90,13 +90,14 @@ public final class PortableShiftMergeTest {
         PortableHdrMerge.Frame[] frames=inputs(n,cfa,false,stops);
         float[] wb=gains(cfa);
         PortableShiftMerge merge=new PortableShiftMerge(W,H,cfa,frames,wb,IDENTITY,stops);
-        PortableHdrMerge.Preview preview=new PortableHdrMerge.Preview(W,H);
+        PortableHdrMerge.Preview preview=PortableHdrMerge.Preview.shift(W,H,stops+2,128L<<20);
         File out;
         try(ShiftDng dng=writer(dir,n,stops)){
             merge.render(dng,preview,()->{});
             out=dng.finish();
         }
         ok(out.length()==ShiftDng.HEADER+24*W*H,"DNG dimensions");
+        ok(preview.width==2*W&&preview.height==2*H&&preview.complete(),"incomplete full-size JPEG input");
         ByteBuffer bytes=ByteBuffer.wrap(Files.readAllBytes(out.toPath())).order(ByteOrder.LITTLE_ENDIAN);
         int unit=readUnit(bytes);
         ok(unit==(8192>>(stops-1)),"DNG baseline vs exposure bracket");
@@ -116,12 +117,12 @@ public final class PortableShiftMergeTest {
             spot(rgb,unit,94,156,0,stops==1?4:4.4,.012);spot(rgb,unit,94,156,1,.07,.004);spot(rgb,unit,94,156,2,.18,.004);
             spot(rgb,unit,144,52,0,1.75*(1<<stops),.012);
             spot(rgb,unit,144,52,1,.08,.004);spot(rgb,unit,144,52,2,.16,.004);
-            int mid=preview.nv21[94*W+280]&255;
+            int mid=preview.nv21[188*preview.width+560]&255;
             ok(mid>148&&mid<155,"preview scaling "+mid);
-            ok((preview.nv21[144*W+116]&255)>235,"preview highlight wrap");
+            ok((preview.nv21[288*preview.width+232]&255)>235,"preview highlight wrap");
             ok(merge.accepted[0]>=2&&merge.accepted[1]>=2&&merge.accepted[2]>=2,"exposure lanes");
         }
-        ok((preview.nv21[94*W+48]&255)>(preview.nv21[94*W+280]&255),"preview");
+        ok((preview.nv21[188*preview.width+96]&255)>(preview.nv21[188*preview.width+560]&255),"preview");
         for(int i=0;i<preview.width*preview.height;i++)ok((preview.nv21[i]&255)!=0,"missing stripe");
         double reference=0,fused=0;int points=0;
         for(int y=384;y<2*H-30;y++)for(int x=40;x<2*W-40;x++){
@@ -137,6 +138,64 @@ public final class PortableShiftMergeTest {
         System.out.printf(java.util.Locale.US,"%d frames, CFA %d, unit %d, aligned %d, coverage %.3f, RGB RMSE %.5f -> %.5f%n",
             n,cfa,unit,merge.align.used,merge.align.coverage,Math.sqrt(reference/points),Math.sqrt(fused/points));
         ok(fused<reference*.60,"insufficient measured reconstruction benefit");
+        Files.delete(out.toPath());
+    }
+    // The first exposure is blank. All remaining images are samples of the
+    // same chart at different roll angles, focal lengths and translations.
+    // Evaluate in the chosen reference's coordinates, including stripe seams.
+    private static double chart(double x,double y){
+        return .28+.071*Math.sin(.29*x+.44*y)+.058*Math.sin(.44*x-.26*y)
+            +.033*Math.cos(.137*x-.174*y)+.055*Math.sin(1.37*x+.41*y)
+            +.037*Math.sin(.295*x-1.16*y);
+    }
+    private static void handheld(File dir)throws Exception{
+        final int n=16,cfa=1;
+        final double cx=.5*(W-1),cy=.5*(H-1);
+        PortableHdrMerge.Frame[] frames=new PortableHdrMerge.Frame[n];
+        float[] wb=gains(cfa),black={64,59,63,67};
+        double[] dx=new double[n],dy=new double[n],u=new double[n],v=new double[n];
+        for(int i=0;i<n;i++){
+            int phase=(i*7)%16;
+            dx[i]=.5*(phase%4)+2*(i%5-2);dy[i]=.5*(phase/4)+2*((i*3)%7-3);
+            double angle=.0047*Math.sin(1.43*i),scale=1+.0022*Math.cos(.73*i);
+            u[i]=Math.cos(angle)/scale;v[i]=Math.sin(angle)/scale;
+            ByteBuffer b=ByteBuffer.allocate(2*W*H).order(ByteOrder.LITTLE_ENDIAN);
+            for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+                int s=2*(y&1)+(x&1);
+                double a=x-cx-dx[i],d=y-cy-dy[i];
+                double val=i==0?0:chart(cx+u[i]*a+v[i]*d,cy-v[i]*a+u[i]*d);
+                b.putShort((short)Math.round(black[s]+(4095-black[s])*val/wb[s]));
+            }
+            b.flip();
+            frames[i]=new PortableHdrMerge.Frame(b,black,4095,4000+i,10000000,200);
+        }
+        PortableShiftMerge m=new PortableShiftMerge(W,H,cfa,frames,wb,IDENTITY);
+        File out;
+        try(ShiftDng dng=writer(dir,n,1)){
+            m.render(dng,null,()->{});out=dng.finish();
+        }
+        int r=m.align.reference;
+        ok(r>0&&!m.align.valid[0]&&m.align.valid[r],"used blank first frame");
+        int affine=0;
+        for(int i=0;i<n;i++)if(m.align.valid[i]&&Math.abs(m.align.xy[i])+Math.abs(m.align.xx[i])>.0008)affine++;
+        ok(affine>=7,"too few affine frames "+affine);
+        ByteBuffer bytes=ByteBuffer.wrap(Files.readAllBytes(out.toPath())).order(ByteOrder.LITTLE_ENDIAN);
+        bytes.position(ShiftDng.HEADER);
+        ShortBuffer rgb=bytes.asShortBuffer();
+        double error=0;int points=0;
+        for(int y=28;y<2*H-28;y++)for(int x=28;x<2*W-28;x++){
+            double a=(x-.5)/2-cx-dx[r],d=(y-.5)/2-cy-dy[r];
+            double val=chart(cx+u[r]*a+v[r]*d,cy-v[r]*a+u[r]*d);
+            for(int c=0;c<3;c++){
+                double diff=linear(rgb,x,y,c,8192)-val;
+                error+=diff*diff;points++;
+            }
+        }
+        double rms=Math.sqrt(error/points);
+        System.out.printf(java.util.Locale.US,"Handheld reference %d, %d affine frames, RGB RMSE %.5f%n",r,affine,rms);
+        // Also require accurate reconstruction on the known target. Merely
+        // accepting the frames but ignoring their affine terms causes blur.
+        ok(rms<.0135,"incorrect affine projection "+rms);
         Files.delete(out.toPath());
     }
     private static void invalid(File dir)throws Exception{
@@ -161,7 +220,7 @@ public final class PortableShiftMergeTest {
         int[] counts={16,32,48,64};
         for(int i=0;i<counts.length;i++)run(dir,counts[i],i,1);
         run(dir,48,1,2);run(dir,48,3,3);
-        invalid(dir);
-        System.out.println("Portable super-resolution passed: 4 CFA, HDR +/-1/2/3 EV, motion, sub-pixel sampling, cancellation and duplicate rejection");
+        invalid(dir);handheld(dir);
+        System.out.println("Portable super-resolution passed: 4 CFA, HDR +/-1/2/3 EV, affine motion, alternate reference, sub-pixel sampling, cancellation and duplicate rejection");
     }
 }

@@ -25,7 +25,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class LogMonitor extends View {
     final RawBalance balance=new RawBalance();
-    static { System.loadLibrary("rawcodec"); }
     private static final int W=640,H=360,SW=180,SH=128;
     // Stored in the same low byte as the conventional 1–100% Log luma thresholds.
     static final int RAW_ZEBRA=101,RAW_PERCENT=98;
@@ -342,6 +341,9 @@ public final class LogMonitor extends View {
     private static final int LOOK_MASK=31<<8,WAVE=1<<13;
     public LogMonitor(Context c){
         super(c);
+        // Only this P010/RAW view uses JNI. The portable preview shares the Java
+        // LUT builder, including on installations with no librawcodec.
+        System.loadLibrary("rawcodec");
         dp=getResources().getDisplayMetrics().density;
         slop=ViewConfiguration.get(c).getScaledTouchSlop();
         setBackgroundColor(Color.BLACK);

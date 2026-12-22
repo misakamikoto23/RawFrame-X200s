@@ -32,6 +32,11 @@ final class PortableLog implements AutoCloseable {
     private EGLDisplay egl=EGL_NO_DISPLAY;
     private EGLContext context=EGL_NO_CONTEXT;
     private EGLSurface window=EGL_NO_SURFACE;
+    private EGLConfig config;
+    private EGLSurface preview=EGL_NO_SURFACE;
+    private PortableMonitor monitor;
+    private int outWidth,outHeight,divider,originLoc;
+    private long lastPreview;
     private static final int EGL_RECORDABLE_ANDROID=0x3142;
 
     private static int depth(int format){
@@ -116,7 +121,8 @@ final class PortableLog implements AutoCloseable {
             EGL_RECORDABLE_ANDROID,1,EGL_NONE};
         EGLConfig[] choice=new EGLConfig[1];
         require(eglChooseConfig(egl,attrs,0,choice,0,1,v,0)&&v[0]>0,"未匹配可录制的 GLES 3 配置");
-        context=eglCreateContext(egl,choice[0],EGL_NO_CONTEXT,new int[]{EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE},0);
+        config=choice[0];outWidth=w;outHeight=h;
+        context=eglCreateContext(egl,config,EGL_NO_CONTEXT,new int[]{EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE},0);
         require(context!=EGL_NO_CONTEXT,"创建图形上下文失败");
         window=eglCreateWindowSurface(egl,choice[0],surface,new int[]{EGL_NONE},0);
         require(window!=EGL_NO_SURFACE&&eglMakeCurrent(egl,window,window,context),"连接编码器失败");
@@ -134,7 +140,8 @@ final class PortableLog implements AutoCloseable {
         glUseProgram(program);glDisable(GL_DITHER);glDisable(GL_BLEND);
         blackLoc=glGetUniformLocation(program,"black");gainLoc=glGetUniformLocation(program,"gain");
         colorLoc=glGetUniformLocation(program,"color");headLoc=glGetUniformLocation(program,"head");
-        glUniform3f(glGetUniformLocation(program,"origin"),crop.originX,crop.originY,crop.scale);
+        originLoc=glGetUniformLocation(program,"origin");
+        glUniform3f(originLoc,crop.originX,crop.originY,crop.scale);
         glUniform1i(glGetUniformLocation(program,"raw"),0);
         glGenTextures(1,v,0);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,v[0]);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
@@ -142,6 +149,41 @@ final class PortableLog implements AutoCloseable {
         glTexStorage2D(GL_TEXTURE_2D,1,bits==16?GL_R16UI:GL_R8UI,textureWidth(),crop.rows);
         glPixelStorei(GL_UNPACK_ALIGNMENT,1);glViewport(0,0,w,h);
         checkGL("准备纹理失败");
+    }
+
+    // Optional, lower-resolution second draw with exactly the encoder's curve,
+    // WB, color transform and crop. The LUT belongs to the consumer, never here.
+    void monitor(PortableMonitor target){
+        if(target==null||!target.available())return;
+        monitor=target;
+        divider=Math.max(1,(Math.max(outWidth,outHeight)+959)/960);
+        try{
+            Surface input=target.beginRaw(outWidth/divider,outHeight/divider);
+            if(input!=null)preview=eglCreateWindowSurface(egl,config,input,new int[]{EGL_NONE},0);
+            if(preview==EGL_NO_SURFACE)target.rawError();
+        }catch(RuntimeException|LinkageError|OutOfMemoryError e){target.rawError();}
+    }
+    private void previewFrame(long ns)throws IOException{
+        if(preview==EGL_NO_SURFACE||(lastPreview!=0&&ns-lastPreview<30_000_000L)||!monitor.canSubmitRaw(ns))return;
+        lastPreview=ns;
+        boolean switched=false;
+        try{
+            switched=eglMakeCurrent(egl,preview,preview,context);
+            if(!switched){monitor.rawError();return;}
+            glViewport(0,0,outWidth/divider,outHeight/divider);
+            glUniform3f(originLoc,crop.originX,crop.originY,crop.scale*divider);
+            glDrawArrays(GL_TRIANGLES,0,3);
+            if(glGetError()!=GL_NO_ERROR||!eglSwapBuffers(egl,preview))monitor.rawError();
+        }catch(RuntimeException|LinkageError|OutOfMemoryError e){monitor.rawError();}
+        finally{
+            if(switched){
+                // Never submit a subsequent master frame to a monitor surface
+                // if a driver loses the encoder's context during a transition.
+                require(eglMakeCurrent(egl,window,window,context),"恢复编码表面失败");
+                glViewport(0,0,outWidth,outHeight);
+                glUniform3f(originLoc,crop.originX,crop.originY,crop.scale);
+            }
+        }
     }
 
     private void calibrate(CaptureResult result)throws IOException{
@@ -191,10 +233,16 @@ final class PortableLog implements AutoCloseable {
         require(EGLExt.eglPresentationTimeANDROID(egl,window,pts),"提交时间戳失败");
         require(eglSwapBuffers(egl,window),"提交画面失败");
         lastNs=ns;
+        previewFrame(ns);
     }
     @Override public void close(){
         if(egl==EGL_NO_DISPLAY)return;
         if(context!=EGL_NO_CONTEXT)eglMakeCurrent(egl,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+        if(preview!=EGL_NO_SURFACE){eglDestroySurface(egl,preview);preview=EGL_NO_SURFACE;}
+        if(monitor!=null){
+            try{monitor.endRaw();}catch(RuntimeException|LinkageError ignored){}
+            monitor=null;
+        }
         if(window!=EGL_NO_SURFACE)eglDestroySurface(egl,window);
         if(context!=EGL_NO_CONTEXT)eglDestroyContext(egl,context);
         eglTerminate(egl);eglReleaseThread();

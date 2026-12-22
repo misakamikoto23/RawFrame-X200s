@@ -12,12 +12,12 @@ import static lab.x200s.raw.PortableHdrMerge.*;
 /** Drizzle calibrated Bayer measurements onto a 2x grid in reference coordinates.
  * Integer translations alone are insufficient: PortableShiftAlign verifies actual
  * phase diversity before we start rendering. Stripe halos keep the spatial kernel
- * identical across worker boundaries. The only full-size planes are file-backed. */
+ * identical across worker boundaries. The RAW and output RGB16 are file-backed. */
 final class PortableShiftMerge {
     final PortableShiftAlign align;
     final int[] accepted=new int[3];
     volatile String status="正在配准";
-    private final int w,h,block,unit,previewScale;
+    private final int w,h,block,unit;
     private final Frame[] frames;
     private final boolean hdr;
     private final float[] wb,matrix;
@@ -36,8 +36,7 @@ final class PortableShiftMerge {
         if(stops<1||stops>3)throw new IOException("HDR 包围范围无效");
         // Reserve an extra bit of linear highlight headroom for each wider
         // bracket. ShiftDng records the corresponding BaselineExposure.
-        previewScale=1<<(stops-1);
-        unit=8192/previewScale;
+        unit=65536>>(stops+2);
         wb=gains.clone();matrix=ccm.clone();
         for(float v:wb)if(!(v>0&&v<=64f))throw new IOException("超分白平衡无效");
         if(!RawColor.normalize(matrix))throw new IOException("超分颜色矩阵无效");
@@ -65,14 +64,14 @@ final class PortableShiftMerge {
     }
 
     private final class Band {
-        static final int PAD=6;
+        static final int PAD=7;
         // Sum and weight are interleaved for each camera channel.
         final int width=2*w,pitch=2*(width+2*PAD);
         final float[][] planes=new float[3][pitch*(2*block+2*PAD)];
         final float[][] line=new float[3][pitch];
-        final float[] low=new float[(block+4)*w],high=new float[low.length];
+        final float[] low=new float[(block+8)*w],high=new float[low.length];
         final float[] value=new float[4],signal=new float[4],clip=new float[4];
-        final short[] cells=new short[2*w],rgb=new short[6*w*2*block],small=new short[3*w*block];
+        final short[] cells=new short[2*w],rgb=new short[6*w*2*block];
         final ByteBuffer buffer=ByteBuffer.allocateDirect(2*rgb.length).order(ByteOrder.LITTLE_ENDIAN);
         final ShortBuffer words=buffer.asShortBuffer();
         final ShortBuffer[] src=new ShortBuffer[frames.length];
@@ -84,9 +83,9 @@ final class PortableShiftMerge {
         // room for fine structures moving across a photosite, but reject a changed
         // object or light with one shared decision for the whole 2x2 colour cell.
         void reference(int first,int count){
-            Frame f=frames[0];
-            ShortBuffer base=src[0];
-            for(int y=-2;y<count+2;y+=2){
+            Frame f=frames[align.reference];
+            ShortBuffer base=src[align.reference];
+            for(int y=-4;y<count+4;y+=2){
                 int row=Math.max(0,Math.min(h-2,first+y));
                 int up=Math.max(0,row-2)*w,mid=row*w,down=Math.min(h-2,row+2)*w;
                 for(int x=0;x<w;x+=2)for(int s=0;s<4;s++){
@@ -96,7 +95,7 @@ final class PortableShiftMerge {
                         lo=Math.min(lo,Math.min(u,Math.min(v,z)));
                         hi=Math.max(hi,Math.max(u,Math.max(v,z)));
                     }
-                    int pos=(y+2)*w+2*x+s;
+                    int pos=(y+4)*w+2*x+s;
                     low[pos]=Math.max(0,(lo-f.black[s])*f.scale[s]);
                     high[pos]=Math.max(0,(hi-f.black[s])*f.scale[s]);
                 }
@@ -127,29 +126,47 @@ final class PortableShiftMerge {
         void project(int i,int first,int count){
             Frame f=frames[i];
             float ratio=f.relative,ceiling=.965f*Math.min(1f,ratio);
-            // Pixel centres: x in sensor coordinates projects to 2*(x-dx)+0.5.
+            // The matcher maps reference -> source. Invert around the optical
+            // centre before depositing the four photosites onto the 2x grid.
+            // For a translation the old constant weights are still exact.
             float sx=.5f-2*align.dx[i],sy=.5f-2*align.dy[i];
             int ox=(int)Math.floor(sx),oy=(int)Math.floor(sy);
             float fx=sx-ox,fy=sy-oy;
-            oy-=2*first;
-            int x0=firstSite(ox),x1=endSite(w,w,ox);
-            int y0=firstSite(oy),y1=endSite(h,count,oy);
+            float xx=align.xx[i],xy=align.xy[i],yx=align.yx[i],yy=align.yy[i];
+            boolean affine=xx!=0||xy!=0||yx!=0||yy!=0;
+            double det=(1.+xx)*(1.+yy)-(double)xy*yx;
+            float du=(float)(2*((1.+yy)/det-1)),dv=(float)(-2*xy/det);
+            float eu=(float)(-2*yx/det),ev=(float)(2*((1.+xx)/det-1));
+            float cx=.5f*(w-1)+align.dx[i],cy=.5f*(h-1)+align.dy[i];
+            // Bound the shift variation across the sensor, then crop the
+            // projected cells exactly. Stripe overlap is independent of tilt.
+            float rx=.5f*(w-1)+Math.abs(align.dx[i]),ry=.5f*(h-1)+Math.abs(align.dy[i]);
+            int mx=(int)Math.ceil(Math.abs(du)*rx+Math.abs(dv)*ry)+1;
+            int my=(int)Math.ceil(Math.abs(eu)*rx+Math.abs(ev)*ry)+1;
+            int x0=firstSite(ox+mx),x1=endSite(w,w,ox-mx);
+            int y0=firstSite(oy-2*first+my),y1=endSite(h,count,oy-2*first-my);
             int lane=hdr?i%3:0;
             float a=(1f-fx)*(1f-fy),b=fx*(1f-fy),c=(1f-fx)*fy,d=fx*fy;
             for(int y=y0;y<y1;y+=2){
                 src[i].position(y*w);src[i].get(cells);
-                int yTarget=2*y+oy;
-                int refRow=(((yTarget+1)>>2)+1)*2*w;
-                int origin=(PAD+yTarget)*pitch+2*(PAD+ox);
+                float tx=sx+dv*(y-cy),ty=sy+ev*(y-cy);
                 for(int x=x0;x<x1;x+=2){
+                    if(affine){
+                        float u=tx+du*(x-cx),v=ty+eu*(x-cx);
+                        ox=(int)Math.floor(u);oy=(int)Math.floor(v);
+                        fx=u-ox;fy=v-oy;
+                    }
+                    int xTarget=2*x+ox,yTarget=2*(y-first)+oy;
+                    if(xTarget< -6||xTarget>width+2||yTarget< -6||yTarget>2*count+2)continue;
+                    int refRow=(((yTarget+1)>>2)+2)*2*w;
                     float peak=0;
                     for(int s=0;s<4;s++){
                         int raw=cells[x+(s&1)+(s>>1)*w]&65535;
                         float v=Math.max(0,(raw-f.black[s])*f.scale[s]);
                         signal[s]=v;peak=Math.max(peak,v);value[s]=v*ratio;
                     }
-                    int ref=refRow+4*Math.max(0,Math.min(w/2-1,((2*x+ox+1)>>2)));
-                    float confidence=i==0?1f:trust(ref,ceiling);
+                    int ref=refRow+4*Math.max(0,Math.min(w/2-1,((xTarget+1)>>2)));
+                    float confidence=i==align.reference?1f:trust(ref,ceiling);
                     if(confidence<=0)continue;
                     if(hdr){
                         // Inverse shot-noise variance in base exposure units. Suppress
@@ -163,11 +180,21 @@ final class PortableShiftMerge {
                     for(int s=0;s<4;s++)value[s]*=wb[s];
                     if(peak>.963f)highlight();
                     float nw=confidence*a,ne=confidence*b,sw=confidence*c,se=confidence*d;
-                    int base=origin+4*x;
+                    int base=(PAD+yTarget)*pitch+2*(PAD+xTarget);
                     for(int s=0;s<4;s++){
                         float[] out=planes[color[s]];
                         float v=value[s];
                         int k=base+4*(s&1)+2*pitch*(s>>1);
+                        if(affine){
+                            // Keep each CFA site on its own lattice. The model's
+                            // bounded slopes move a neighbour by at most one
+                            // extra output bin, covered by the seven-bin halo.
+                            float u=fx+(s&1)*du+(s>>1)*dv,vv=fy+(s&1)*eu+(s>>1)*ev;
+                            if(u<0){k-=2;u++;}else if(u>=1){k+=2;u--;}
+                            if(vv<0){k-=pitch;vv++;}else if(vv>=1){k+=pitch;vv--;}
+                            float top=confidence*(1-vv),bottom=confidence*vv;
+                            nw=top*(1-u);ne=top*u;sw=bottom*(1-u);se=bottom*u;
+                        }
                         out[k]+=nw*v;out[k+1]+=nw;out[k+2]+=ne*v;out[k+3]+=ne;
                         k+=pitch;
                         out[k]+=sw*v;out[k+1]+=sw;out[k+2]+=se*v;out[k+3]+=se;
@@ -209,32 +236,23 @@ final class PortableShiftMerge {
             for(int y=0;y<2*count;y++)resolve(y);
             words.clear();words.put(rgb,0,count*width*6);
             dng.write(first*2,count*2,buffer);
-            if(preview!=null){
-                int k=0;
-                for(int y=0;y<2*count;y+=2)for(int x=0;x<width;x+=2){
-                    int a=(y*width+x)*3,b=a+width*3;
-                    for(int c=0;c<3;c++){
-                        int sum=(rgb[a+c]&65535)+(rgb[a+c+3]&65535)+(rgb[b+c]&65535)+(rgb[b+c+3]&65535);
-                        // The preview tone table always uses 8192 codes per
-                        // unit. Scale before rounding, saturating only the JPEG.
-                        small[k++]=(short)Math.min(65535,(sum*previewScale+2)/4);
-                    }
-                }
-                preview.add(first,count,small);
-            }
+            if(preview!=null)preview.add(first*2,count*2,rgb);
         }
     }
 
     // Truncating the temporary mmap files while a stripe is still active could
     // cause SIGBUS. Always join, including cancellation, allocation and I/O errors.
     void render(ShiftDng dng,Preview preview,Guard guard)throws IOException{
-        Arrays.fill(accepted,0);
         align.run(()->{status=align.status;guard.check();});
+        renderAligned(dng,preview,guard);
+    }
+    void renderAligned(ShiftDng dng,Preview preview,Guard guard)throws IOException{
+        Arrays.fill(accepted,0);
         for(int i=0;i<frames.length;i++)if(align.valid[i])accepted[hdr?i%3:0]++;
         status="融合 0%";guard.check();
         Runtime runtime=Runtime.getRuntime();
         long spare=runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory());
-        long workerBytes=(2L*w+12)*(2*block+12)*24+100L*w*block+1_000_000L;
+        long workerBytes=(2L*w+2*Band.PAD)*(2*block+2*Band.PAD)*24+100L*w*block+1_000_000L;
         int limit=(int)Math.max(1,Math.min(3,(spare-24_000_000L)/workerBytes));
         int workers=Math.min(limit,Math.min(runtime.availableProcessors(),(h+block-1)/block));
         AtomicInteger next=new AtomicInteger(),done=new AtomicInteger();

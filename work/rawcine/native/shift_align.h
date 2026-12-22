@@ -203,12 +203,12 @@ struct Model {
     float x0,y0,xx,xy,yx,yy;
     float x(float u,float v)const{return x0+u*xx+v*xy;}
     float y(float u,float v)const{return y0+u*yx+v*yy;}
-    bool bounded()const{
-        return norm(x0,y0)<106.f*106.f && norm(xx,yx)<64.f*64.f &&
+    bool bounded(float limit=106.f)const{
+        return norm(x0,y0)<limit*limit && norm(xx,yx)<64.f*64.f &&
                norm(xy,yy)<48.f*48.f;
     }
 };
-inline bool hypothesis(const Anchor& a,const Anchor& b,const Anchor& c,Model& m){
+inline bool hypothesis(const Anchor& a,const Anchor& b,const Anchor& c,Model& m,float limit=106.f){
     float u=b.x-a.x,v=b.y-a.y,r=c.x-a.x,s=c.y-a.y;
     float d=u*s-r*v;
     if(absf(d)<.12f)return false;
@@ -218,7 +218,7 @@ inline bool hypothesis(const Anchor& a,const Anchor& b,const Anchor& c,Model& m)
     m.yy=((c.dy-a.dy)*u-(b.dy-a.dy)*r)/d;
     m.x0=a.dx-a.x*m.xx-a.y*m.xy;
     m.y0=a.dy-a.x*m.yx-a.y*m.yy;
-    return m.bounded();
+    return m.bounded(limit);
 }
 
 // Weighted least squares in centered coordinates. Supports both the sparse
@@ -231,7 +231,7 @@ struct Fit {
         w+=q;x+=wx;y+=wy;xx+=wx*u;xy+=wx*v;yy+=wy*v;
         dx+=q*a;dy+=q*b;xxd+=wx*a;xyd+=wy*a;yxd+=wx*b;yyd+=wy*b;
     }
-    bool model(Model& m)const{
+    bool model(Model& m,float limit=106.f)const{
         if(w<=0)return false;
         double a=xx-x*x/w,b=yy-y*y/w,c=xy-x*y/w,d=a*b-c*c;
         if(d<.0005*w*w)return false;
@@ -239,7 +239,7 @@ struct Fit {
         m.xx=(float)((b*ex-c*ey)/d);m.xy=(float)((a*ey-c*ex)/d);
         m.yx=(float)((b*fx-c*fy)/d);m.yy=(float)((a*fy-c*fx)/d);
         m.x0=(float)((dx-x*m.xx-y*m.xy)/w);m.y0=(float)((dy-x*m.yx-y*m.yy)/w);
-        return m.bounded();
+        return m.bounded(limit);
     }
 };
 inline float residual(const Model& m,const Anchor& a){
@@ -282,8 +282,7 @@ inline bool coarse(Work& work,Model& result,float& exposure){
 // Symmetric sampling puts the same blur on both patches. Correct each
 // axis for the phase bias of linear interpolation using the two outside
 // samples of a cubic Lagrange interpolant. The gradient stays low-pass.
-inline float tap(const Pixel* p,float x,float y,float& gx,float& gy){
-    constexpr int pitch=W/2;
+inline float tap(const Pixel* p,float x,float y,float& gx,float& gy,int pitch=W/2){
     float a=p[0],b=p[1]-a,c=p[pitch]-a,d=p[pitch+1]-p[pitch]-b;
     gx=b+y*d;gy=c+x*d;
     float left=p[-1]+y*(p[pitch-1]-p[-1]);
@@ -304,23 +303,24 @@ inline float tap(const Pixel* p,float x,float y,float& gx,float& gy){
 // ESM-style translation refinement in the green pyramid. Center both
 // intensities and gradients, and fit a local affine photometric response.
 // Centering on the first pair avoids cancellation for high-DC 16-bit input.
-inline float refine(const Work& work,int cx,int cy,float exposure,float& dx,float& dy,
-                    float& change){
-    constexpr int pitch=W/2,rows=H/2,R=12;
+inline float refinePair(const Pixel* ref,const Pixel* src,int pitch,int rows,int cx,int cy,
+                        float exposure,float& dx,float& dy,float& change,
+                        float* measured=nullptr,float pedestal=0.f){
+    constexpr int R=12;
     int ix=nearest(dx*.5f),iy=nearest(dy*.5f);
     if(cx+ix-R<1||cx+ix+R+2>=pitch||cy+iy-R<1||cy+iy+R+2>=rows)return 0;
     float ax=.5f-.5f*(dx*.5f-ix),ay=.5f-.5f*(dy*.5f-iy);
     float bx=1-ax,by=1-ay;
-    const Pixel* p=work.ref+cy*pitch+cx;
-    const Pixel* q=work.src+(cy+iy)*pitch+cx+ix;
+    const Pixel* p=ref+cy*pitch+cx;
+    const Pixel* q=src+(cy+iy)*pitch+cx+ix;
     float sa=0,sb=0,sx=0,sy=0,aa=0,bb=0,ab=0,xx=0,yy=0,xy=0;
     float xa=0,xb=0,ya=0,yb=0;
     float a0=p[0],b0=q[0];
     for(int j=-R;j<=R;j+=2)for(int i=-R;i<=R;i+=2){
         int offset=j*pitch+i;
         float ga,ha,gb,hb;
-        float a=tap(p+offset,ax,ay,ga,ha)-a0;
-        float b=tap(q+offset,bx,by,gb,hb)-b0;
+        float a=tap(p+offset,ax,ay,ga,ha,pitch)-a0;
+        float b=tap(q+offset,bx,by,gb,hb,pitch)-b0;
         float x=.5f*(ga*exposure+gb),y=.5f*(ha*exposure+hb);
         sa+=a;sb+=b;sx+=x;sy+=y;
         aa+=a*a;bb+=b*b;ab+=a*b;
@@ -346,8 +346,15 @@ inline float refine(const Work& work,int cx,int cy,float exposure,float& dx,floa
     change=norm(du,dv);
     if(!(change<12.25f))return 0;
     dx+=du;dy+=dv;
+    if(measured){
+        float a=sa*inv+a0,b=sb*inv+b0;
+        *measured=a>64.f&&b>64.f&&a<3610.f&&b<3610.f?(a+pedestal)/(b+pedestal):0.f;
+    }
     float structure=sat(det/(.035f*trace*trace))*sat(det/(5*count*trace));
     return structure*quality;
+}
+inline float refine(const Work& work,int cx,int cy,float exposure,float& dx,float& dy,float& change){
+    return refinePair(work.ref,work.src,W/2,H/2,cx,cy,exposure,dx,dy,change);
 }
 
 inline bool fine(Work& work,Grid& grid,const Model& initial,float exposure){

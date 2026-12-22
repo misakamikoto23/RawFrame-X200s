@@ -19,6 +19,39 @@ import java.nio.file.StandardCopyOption;
 final class PortableRaw {
     private PortableRaw(){}
 
+    /** One per serial burst writer. Only the exact Image that produced a
+     * compact DNG plane may reuse its pixels for HDR or super-resolution.
+     * Retain the allocation, never the previous frame's validity. */
+    static final class Cache {
+        private ByteBuffer pixels,block;
+        private Image owner;
+        private long timestamp;
+        void invalidate(){owner=null;}
+        void clear(){invalidate();pixels=null;block=null;}
+        private ByteBuffer unpack(Image image,PackedBayer plane)throws IOException{
+            invalidate();
+            long bytes=2L*plane.width*plane.height;
+            if(bytes>Integer.MAX_VALUE)throw new IOException("RAW 数据超过 DNG 缓冲区上限");
+            if(pixels==null||pixels.capacity()!=bytes)pixels=ByteBuffer.allocateDirect((int)bytes);
+            plane.unpackTo(pixels);
+            timestamp=image.getTimestamp();
+            owner=image;
+            // DngCreator may rewind the buffer. Give it a separate view.
+            return pixels.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        }
+        ByteBuffer take(Image image){
+            boolean valid=owner!=null&&owner==image&&timestamp==image.getTimestamp();
+            invalidate();
+            return valid?pixels.duplicate():null;
+        }
+        private ByteBuffer scratch(PackedBayer plane){
+            if(plane.rowBytes==plane.stride)return null;
+            if(block==null)try{block=ByteBuffer.allocateDirect(512*1024);}
+            catch(OutOfMemoryError unavailable){return null;}
+            return block;
+        }
+    }
+
     private static PackedBayer plane(Image image)throws IOException{
         if(image==null)throw new IOException("缺少 RAW 图像");
         int bits;
@@ -51,6 +84,11 @@ final class PortableRaw {
 
     static String write(File destination,Image image,CameraCharacteristics info,
                         CaptureResult result,int exifOrientation)throws IOException{
+        return write(destination,image,info,result,exifOrientation,new Cache());
+    }
+    static String write(File destination,Image image,CameraCharacteristics info,
+                        CaptureResult result,int exifOrientation,Cache cache)throws IOException{
+        cache.invalidate();
         try{
             if(exifOrientation<1||exifOrientation>8)throw new IOException("DNG 方向无效");
             PackedBayer b=plane(image);
@@ -66,9 +104,7 @@ final class PortableRaw {
                         try{dng.writeImage(out,image);}
                         finally{src.limit(limit);src.position(0);}
                     }else{
-                        ByteBuffer pixels;
-                        try{pixels=b.unpack();}
-                        catch(OutOfMemoryError e){throw new IOException("DNG 解包内存不足",e);}
+                        ByteBuffer pixels=cache.unpack(image,b);
                         dng.writeByteBuffer(out,new Size(b.width,b.height),pixels,0L);
                     }
                 }
@@ -76,16 +112,24 @@ final class PortableRaw {
                     throw new IOException("系统未写完 DNG 数据");
             });
             return b.bits==16?"RAW_SENSOR · DNG":"RAW"+b.bits+" · DNG";
+        }catch(OutOfMemoryError e){
+            // DngCreator itself may need a large native allocation. Preserve
+            // the original packed bytes even if the DNG cannot be emitted.
+            cache.clear();
+            throw new IOException("DNG 写入内存不足",e);
         }catch(RuntimeException e){
             throw new IOException("系统 DNG 写入失败 · "+e.getClass().getSimpleName(),e);
         }
     }
 
     static void original(File destination,Image image)throws IOException{
+        original(destination,image,new Cache());
+    }
+    static void original(File destination,Image image,Cache cache)throws IOException{
         try{
             PackedBayer b=plane(image);
             publish(destination,out->{
-                b.original(out.getChannel());
+                b.original(out.getChannel(),cache.scratch(b));
                 if(out.getChannel().size()!=(long)b.rowBytes*b.height)
                     throw new IOException("RAW 原始文件长度不匹配");
             });

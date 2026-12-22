@@ -36,6 +36,7 @@ final class PortableHdr implements AutoCloseable {
     final PortableColor color=new PortableColor();
     private RandomAccessFile scratch;
     private ByteBuffer block;
+    PortableRaw.Cache cache;
     private volatile boolean cancelled;
     int count;
 
@@ -77,11 +78,11 @@ final class PortableHdr implements AutoCloseable {
 
     // Use an unlinked app-private file so Android can reclaim clean mapped pages.
     // Write before mapping; a full volume must cause an IOException, not SIGBUS.
-    private ByteBuffer stage(Image.Plane plane,int bits)throws IOException{
-        File cache=context.getCacheDir();
-        if(cache==null||cache.getUsableSpace()<(128L<<20)+2L*w*h)throw new IOException("融合临时空间不足");
+    private ByteBuffer stage(Image image,Image.Plane plane,int bits)throws IOException{
+        File cacheDir=context.getCacheDir();
+        if(cacheDir==null||cacheDir.getUsableSpace()<(128L<<20)+2L*w*h)throw new IOException("融合临时空间不足");
         if(scratch==null){
-            File temp=File.createTempFile("rf-stack-",".plane",cache);
+            File temp=File.createTempFile("rf-stack-",".plane",cacheDir);
             boolean unlinked=false;
             try{
                 scratch=new RandomAccessFile(temp,"rw");
@@ -90,24 +91,38 @@ final class PortableHdr implements AutoCloseable {
         }
         long bytes=2L*w*h,start=bytes*count;
         FileChannel file=scratch.getChannel();
-        if(block==null)block=ByteBuffer.allocateDirect(2*w*64);
-        writePlane(file,plane.getBuffer(),w,h,plane.getRowStride(),bits,count,block,()->cancelled);
+        ByteBuffer compact=cache==null?null:cache.take(image);
+        if(compact!=null){
+            // Already unpacked for DngCreator on this same writer thread.
+            writePlane(file,compact,w,h,2*w,16,count,null,()->cancelled);
+        }else{
+            int stride=plane.getRowStride();
+            if(block==null&&(bits!=16||stride!=2*w))block=ByteBuffer.allocateDirect(2*w*64);
+            writePlane(file,plane.getBuffer(),w,h,stride,bits,count,block,()->cancelled);
+        }
         return file.map(FileChannel.MapMode.READ_ONLY,start,bytes);
     }
     static void writePlane(FileChannel file,ByteBuffer source,int w,int h,int stride,int bits,int index,
                            ByteBuffer block,BooleanSupplier cancelled)throws IOException{
+        PackedBayer data=new PackedBayer(source,w,h,stride,bits);
         long bytes=2L*w*h,start=bytes*index;
-        if(file.size()!=start)throw new IOException("RAW 暂存帧序异常");
+        if(index<0||file.size()!=start)throw new IOException("RAW 暂存帧序异常");
         file.position(start);
-        ByteBuffer src=source.slice();
-        new PackedBayer(src,w,h,stride,bits); // validate the complete source, including a padded last row
+        boolean compact=bits==16&&stride==data.rowBytes;
+        if(!compact&&(block==null||block.isReadOnly()||block.capacity()<2L*w*Math.min(64,h)))
+            throw new IOException("RAW 暂存缓冲区无效");
+        ByteBuffer part=compact?source.slice():block.duplicate();
         for(int y=0;y<h;y+=64){
             if(cancelled.getAsBoolean())throw new IOException("已取消融合");
             int rows=Math.min(64,h-y);
-            src.position(y*stride);
-            block.clear();block.limit(2*w*rows);
-            new PackedBayer(src,w,rows,stride,bits).unpackTo(block);
-            while(block.hasRemaining())if(file.write(block)<=0)throw new IOException("RAW 临时写入中断");
+            if(compact){
+                // Preserve bounded cancellation latency without copying a second time.
+                part.limit((y+rows)*stride).position(y*stride);
+            }else{
+                part.clear();part.limit(2*w*rows);
+                data.unpackRows(y,rows,part);
+            }
+            while(part.hasRemaining())if(file.write(part)<=0)throw new IOException("RAW 临时写入中断");
         }
         if(file.size()!=start+bytes)throw new IOException("RAW 暂存长度不符");
     }
@@ -134,7 +149,7 @@ final class PortableHdr implements AutoCloseable {
         PackedBayer.checkLevels(bits,white==null?0:white,black);
         // Use a single white balance and colour matrix across the bracket.
         if(index==0)color.read(info,cfa,r);
-        return new PortableHdrMerge.Frame(stage(planes[0],bits),black,white,stamp,time,iso);
+        return new PortableHdrMerge.Frame(stage(image,planes[0],bits),black,white,stamp,time,iso);
     }
     void add(Image image,CaptureResult r,int index)throws Exception{
         PortableHdrMerge.Frame frame=read(image,r,index);
@@ -142,12 +157,18 @@ final class PortableHdr implements AutoCloseable {
         frames[count++]=frame;
     }
     ShiftDng writer(int scale,boolean hdr)throws IOException{return writer(scale,hdr,3);}
-    ShiftDng writer(int scale,boolean hdr,int baseline)throws IOException{
+    ShiftDng writer(int scale,boolean hdr,int baseline)throws IOException{return writer(scale,hdr,baseline,0);}
+    ShiftDng writer(int scale,boolean hdr,int baseline,int reference)throws IOException{
+        return writer(scale,hdr,baseline,reference,count);
+    }
+    ShiftDng writer(int scale,boolean hdr,int baseline,int reference,int used)throws IOException{
         check();
+        if(reference<0||reference>=count)throw new IOException("无效的超分基准帧");
+        if(used<1||used>count)throw new IOException("无效的融合帧数");
         if(dir.getUsableSpace()<(256L<<20)+6L*w*h*scale*scale+ShiftDng.HEADER)
             throw new IOException("合成 DNG 空间不足");
         String name=dir.getName()+"_Linear.dng";
-        return new ShiftDng(dir,name,w*scale,h*scale,orientation,"",count,hdr,wall,frames[0].time,frames[0].iso,
+        return new ShiftDng(dir,name,w*scale,h*scale,orientation,"",used,hdr,wall,frames[reference].time,frames[reference].iso,
                 Build.MANUFACTURER,Build.MODEL,baseline);
     }
     void saved(JSONObject report,File saved,int scale,String prefix)throws Exception{
@@ -163,6 +184,11 @@ final class PortableHdr implements AutoCloseable {
     PortableHdrMerge.Preview preview(){
         try{return new PortableHdrMerge.Preview(w,h);}
         catch(OutOfMemoryError e){return null;}
+    }
+    PortableHdrMerge.Preview shiftPreview(int baseline){
+        Runtime runtime=Runtime.getRuntime();
+        long spare=runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory());
+        return PortableHdrMerge.Preview.shift(w,h,baseline,spare);
     }
     String finish(JSONObject report)throws Exception{
         if(count!=3)throw new IOException("三档 HDR 原片不完整");
@@ -184,14 +210,25 @@ final class PortableHdr implements AutoCloseable {
         return album(report,preview,"HDR","hdr");
     }
     String album(JSONObject report,PortableHdrMerge.Preview preview,String label,String prefix)throws Exception{
+        boolean shift="shift".equals(prefix);
         try{
             if(preview==null)throw new IOException("内存不足");
+            if(shift){
+                if(preview.failure!=null)throw new IOException(preview.failure);
+                if(preview.width!=2*w||preview.height!=2*h||!preview.complete())
+                    throw new IOException("全分辨率 JPEG 条带不完整");
+            }
             check();
             Uri uri=publish(preview);
             report.put("galleryUri",uri.toString()).put("jpegWidth",preview.width).put("jpegHeight",preview.height);
-            return label+" · 合成 DNG 与相册 JPEG 已保存";
+            return label+" · 合成 DNG 与相册 JPEG 已保存"+(shift?" · "+preview.width+"×"+preview.height:"");
         }catch(Exception|OutOfMemoryError e){
             report.put(prefix+"PreviewError",e.toString());
+            if(shift){
+                String why=e instanceof OutOfMemoryError?"内存不足":e.getMessage();
+                if(why==null||why.isEmpty())why="编码或相册写入失败";
+                return label+" · 合成 DNG 已保存，未发布全分辨率 JPEG · "+why;
+            }
             return label+" · 合成 DNG 已保存，未发布 JPEG";
         }
     }
@@ -232,6 +269,7 @@ final class PortableHdr implements AutoCloseable {
      * only sets a flag and must never invalidate a mapping in use. */
     @Override public void close(){
         Arrays.fill(frames,null);count=-1;block=null;
+        if(cache!=null){cache.clear();cache=null;}
         if(scratch!=null){
             // Reclaim even a multi-gigabyte scratch file immediately, without
             // waiting for the VM to collect the now unreachable read-only views.

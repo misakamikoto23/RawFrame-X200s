@@ -10,17 +10,19 @@ final class PortableHdrMerge {
     interface Guard { void check()throws IOException; }
 
     static final class Frame {
+        final ByteBuffer plane;
         final ShortBuffer pixels;
         final float[] black,scale=new float[4];
         final long stamp,time;
-        final int iso;
+        final int iso,white;
         float relative=1f;
         int dx,dy;
         float error;
         Frame(ByteBuffer data,float[] black,int white,long stamp,long time,int iso)throws IOException{
             if(time<=0||iso<=0||stamp<=0)throw new IOException("缺少 HDR 实拍曝光或时间戳");
             PackedBayer.checkLevels(16,white,black);
-            pixels=data.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+            plane=data.slice().order(ByteOrder.LITTLE_ENDIAN);
+            pixels=plane.asShortBuffer();this.white=white;
             this.stamp=stamp;this.time=time;this.iso=iso;this.black=black.clone();
             for(int i=0;i<4;i++)scale[i]=1f/(white-black[i]);
         }
@@ -216,23 +218,47 @@ final class PortableHdrMerge {
             throw new IOException("移动区域过大，三档曝光不一致");
     }
 
-    /** Display-only SDR rendering. Bound preview heap use on high-resolution sensors.
-     * One contiguous NV21 array is sufficient for Android's JPEG encoder. */
+    /** Display-only SDR rendering. Three-exposure HDR retains its bounded preview.
+     * A super-resolution JPEG always has the DNG's dimensions. There is no
+     * intermediate bitmap and no downsampling of the luminance plane. */
     static final class Preview {
         final byte[] nv21;
         final int width,height;
         private final int source,step;
         private final int[] tone=new int[65536];
+        private final boolean[] written;
+        volatile String failure;
+
         Preview(int w,int h){
+            this(w,h,3,false);
+        }
+        private Preview(int w,int h,int baseline,boolean shift){
             source=w;
-            step=(long)w*h>14_000_000L?2:1;
+            step=!shift&&(long)w*h>14_000_000L?2:1;
             width=(w/step)&~1;height=(h/step)&~1;
+            written=shift?new boolean[height/2]:null;
             nv21=new byte[width*height*3/2];
             for(int i=0;i<tone.length;i++){
-                double v=i/8192.;
+                double v=i/(double)(65536>>baseline);
                 double x=v<=.5?1.5*v/(1+2*v/3):1-.4375/(1+27*(v-.5)/14);
                 tone[i]=(int)(255*(x<=.0031308?12.92*x:1.055*Math.pow(x,1/2.4)-.055)+.5);
             }
+        }
+        // Input dimensions are the Bayer mosaic. One output NV21 allocation
+        // takes 6 bytes per input site. Leave room for registration, at least
+        // one wide fusion stripe, the DNG writer and the Android JPEG encoder.
+        static Preview shift(int w,int h,int baseline,long spare){
+            if(w<1||h<1||w>32767||h>32767||(long)w*h>26_000_000L||baseline<3||baseline>5)
+                throw new IllegalArgumentException("超分 JPEG 参数无效");
+            long reserve=Math.max(56L<<20,3072L*w);
+            if(spare<reserve+6L*w*h)return null;
+            try{return new Preview(w*2,h*2,baseline,true);}
+            catch(OutOfMemoryError unavailable){return null;}
+        }
+        boolean complete(){
+            if(written==null||failure!=null)return false;
+            for(boolean pair:written)if(!pair)return false;
+            return true;
         }
         private int channel(short[] rgb,int p){
             int value=rgb[p]&65535;
@@ -245,7 +271,35 @@ final class PortableHdrMerge {
             return tone[value];
         }
         private static byte code(float v){return (byte)Math.max(0,Math.min(255,(int)(v+.5f)));}
+        // Native RGB16 stripes have the same little-endian layout as ShiftDng.
+        // Copy just two scanlines at once; leave the writer's buffer untouched.
+        void add(int first,int count,ByteBuffer rgb){
+            if(failure!=null)return;
+            if(rgb==null||rgb.limit()<6L*width*count||!valid(first,count)){
+                failure="超分 JPEG 条带无效";return;
+            }
+            try{
+                ByteBuffer view=rgb.duplicate();
+                view.position(0);
+                ShortBuffer in=view.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+                short[] pair=new short[6*width];
+                for(int i=0;i<count;i+=2){
+                    in.get(pair);
+                    convert(first+i,2,pair);
+                }
+            }catch(OutOfMemoryError e){failure="内存不足";}
+            catch(RuntimeException e){failure="超分 JPEG 转换失败";}
+        }
+        private boolean valid(int first,int count){
+            return written!=null&&((first|count)&1)==0&&first>=0&&count>0&&count<=height-first;
+        }
         void add(int first,int count,short[] rgb){
+            if(written!=null&&(rgb==null||rgb.length<3L*width*count||!valid(first,count))){
+                failure="超分 JPEG 条带无效";return;
+            }
+            convert(first,count,rgb);
+        }
+        private void convert(int first,int count,short[] rgb){
             for(int y=first/step;y<height&&y*step<first+count;y+=2)for(int x=0;x<width;x+=2){
                 float red=0,blue=0,sum=0;
                 for(int j=0;j<2;j++)for(int i=0;i<2;i++){
@@ -259,6 +313,9 @@ final class PortableHdrMerge {
                 nv21[uv]=code(128+.17831669f*(red-sum));
                 nv21[uv+1]=code(128+.14108352f*(blue-sum));
             }
+            // ShiftDng.write has already claimed disjoint output rows. The
+            // publishing thread verifies completeness after joining workers.
+            if(written!=null)for(int y=first;y<first+count;y+=2)written[y/2]=true;
         }
     }
 }

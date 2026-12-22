@@ -36,17 +36,23 @@ public final class PortableShiftIoTest {
     }
     private static void exposure()throws Exception{
         PortableHdrMerge.Frame ref=frame(1000000,100);
-        ok(PortableShift.relative(ref,frame(500000,200),1,false)==1f,"exposure normalization");
-        ok(PortableShift.relative(ref,frame(1180000,100),2,false)>.84f,"within 0.25 EV");
-        reject(()->PortableShift.relative(ref,frame(1200000,100),3,false));
-        reject(()->PortableShift.relative(ref,frame(800000,100),4,false));
+        PortableHdrMerge.Frame same=frame(500000,200);
+        ok(PortableShiftAlign.exposure(ref,same,1,false,1)&&same.relative==1f,"exposure normalization");
+        for(long time:new long[]{720000,800000,1180000,1200000,1400000}){
+            PortableHdrMerge.Frame measured=frame(time,100);
+            ok(PortableShiftAlign.exposure(ref,measured,1,false,1)&&measured.relative==1000000f/time,
+                "within half a stop");
+        }
+        ok(!PortableShiftAlign.exposure(ref,frame(700000,100),3,false,1),"bright outlier");
+        ok(!PortableShiftAlign.exposure(ref,frame(1420000,100),4,false,1),"dark outlier");
         for(int span=1;span<=3;span++)for(int i=1;i<48;i++){
             long time=i%3==0?1000000:i%3==1?1000000>>span:1000000<<span;
-            ok(PortableShift.relative(ref,frame(time,100),i,true,span)==1000000f/time,"HDR ratio");
+            PortableHdrMerge.Frame f=frame(time,100);
+            ok(PortableShiftAlign.exposure(ref,f,i,true,span)&&f.relative==1000000f/time,"HDR ratio");
         }
-        reject(()->PortableShift.relative(ref,frame(500000,100),1,true,3));
-        reject(()->PortableShift.relative(ref,frame(2000000,100),1,true));
-        reject(()->PortableShift.relative(ref,frame(250000,200),1,true));
+        ok(!PortableShiftAlign.exposure(ref,frame(500000,100),1,true,3),"wrong span");
+        ok(!PortableShiftAlign.exposure(ref,frame(2000000,100),1,true,1),"wrong lane");
+        ok(!PortableShiftAlign.exposure(ref,frame(250000,200),1,true,1),"wrong ISO");
     }
     private static void stage(File dir)throws Exception{
         File file=new File(dir,"test-bayer.bin");
@@ -80,6 +86,22 @@ public final class PortableShiftIoTest {
             reject(()->PortableHdr.writePlane(ch,input,w,h,w*2+4,16,3,block,()->false));
             reject(()->PortableHdr.writePlane(ch,input,w,h,w*2,16,3,block,()->true));
             ok(ch.size()==3L*bytes,"out-of-order, bad stride or cancellation changed file");
+            // Compact planes are already unpacked by the DNG path. The same
+            // direct view can be staged with no intermediate copy or scratch.
+            ByteBuffer intact=ByteBuffer.allocateDirect(bytes+16);
+            intact.position(7);intact.limit(7+bytes);
+            while(intact.hasRemaining())intact.put((byte)(intact.position()*19));
+            intact.position(7);intact.mark();
+            PortableHdr.writePlane(ch,intact.asReadOnlyBuffer(),w,h,w*2,16,3,null,()->false);
+            ok(ch.size()==4L*bytes&&intact.position()==7&&intact.limit()==bytes+7,"direct compact staging");
+            ch.position(3L*bytes);
+            ByteBuffer staged=ByteBuffer.allocate(bytes);
+            while(staged.hasRemaining())ok(ch.read(staged)>0,"short compact file");
+            staged.flip();ok(staged.equals(intact),"compact byte identity");
+            int[] polls={0};
+            reject(()->PortableHdr.writePlane(ch,intact,w,h,w*2,16,4,null,()->++polls[0]==2));
+            ok(ch.size()==4L*bytes+64*2*w&&intact.position()==7,"cancel between strips");
+            intact.reset();
         }
         Files.delete(file.toPath());
     }
@@ -97,7 +119,7 @@ public final class PortableShiftIoTest {
             ok(header.contains("RawFrame Portable Shift\0")&&header.contains("Sony Synthetic RawFrame Portable Linear 709\0"),
                     "software or camera");
             ok(header.contains("RawFrame HDR Portable Shift, ")==(n==48),"HDR label");
-            ok(header.contains(n+" captured frames"),"capture count");
+            ok(header.contains(n+" registered frames"),"registered count");
             Files.delete(file.toPath());
         }
     }

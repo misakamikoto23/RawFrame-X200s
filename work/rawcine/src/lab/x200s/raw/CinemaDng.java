@@ -90,7 +90,7 @@ final class CinemaDng {
         if(!jpeg)longs(273,HEADER);
         shorts(274,orient);shorts(277,1);
         if(!jpeg){longs(278,H);longs(279,bank.payload);}
-        shorts(284,1);ascii(305,"RawFrame 1.15.0");ascii(306,time);
+        shorts(284,1);ascii(305,"RawFrame 1.18.0");ascii(306,time);
         if(jpeg){
             longs(322,W);longs(323,PixelCodec.TILE_H);
             longs(324,bank.offsets);longs(325,bank.counts);

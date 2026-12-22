@@ -281,12 +281,44 @@ public final class HistoryActivity extends Activity {
                 if(!movie&&j.optInt("shiftTarget")>0){
                     int n=j.optInt("shiftTarget");
                     data.add((n==48?"HDR 超分 ±"+j.optInt("bracketStops",1)+" EV":"超分")+" · "+n+" 张");
+                    String engine=j.optString("shiftEngine","");
+                    if(!engine.isEmpty())data.add("native-grid".equals(engine)?"C++ 局部融合":"Java 兼容融合");
+                    if(j.has("shiftAccepted"))data.add("配准 "+j.optInt("shiftAccepted")+" / "+n);
+                    if(j.has("shiftSupportPercent"))data.add(String.format(Locale.CHINA,
+                        "多帧覆盖 %.1f%%",j.optDouble("shiftSupportPercent")));
+                    if(j.has("shiftFallback"))data.add("回退原因 "+j.optString("shiftFallback"));
+                    if(j.optInt("jpegWidth")>0)data.add("JPEG "+j.optInt("jpegWidth")+" × "+j.optInt("jpegHeight"));
+                    else if(j.has("shiftPreviewError"))data.add("JPEG 未保存");
                     if(j.optBoolean("shiftComplete"))
                         data.add("合成 "+j.optInt("outputWidth")+" × "+j.optInt("outputHeight"));
                     else data.add("未合成");
+                    if(j.has("shiftReference"))data.add("基准为第 "+(j.optInt("shiftReference")+1)+" 张");
+                    org.json.JSONObject skipped=j.optJSONObject("shiftRejected");
+                    if(skipped!=null){
+                        int exposure=skipped.optInt("exposure"),texture=skipped.optInt("texture");
+                        int motion=skipped.optInt("consensus");
+                        if(skipped.optInt("search")>0)data.add("粗搜无候选 "+skipped.optInt("search")+" 张");
+                        if(skipped.optInt("ambiguous")>0)data.add("匹配冲突 "+skipped.optInt("ambiguous")+" 张");
+                        if(skipped.optInt("outlier")>0)data.add("孤立偏移 "+skipped.optInt("outlier")+" 张");
+                        if(skipped.optInt("local")>0)data.add("局部支持不足 "+skipped.optInt("local")+" 张");
+                        if(exposure>0)data.add("曝光异常 "+exposure+" 张");
+                        if(texture>0)data.add("细节不足 "+texture+" 张");
+                        if(motion>0)data.add("位移证据不足 "+motion+" 张");
+                    }
+                    if(j.optInt("focusSamples")>1){
+                        double low=j.optDouble("focusMinDiopters"),high=j.optDouble("focusMaxDiopters");
+                        data.add(String.format(Locale.US,"对焦屈光度 %.3f–%.3f D",low,high));
+                    }
+                    if(j.optInt("lensMovingFrames")>0)data.add("镜头移动 "+j.optInt("lensMovingFrames")+" 张");
                 }
                 if(!movie&&j.optInt("saved")>0)data.add("实拍 "+j.optInt("saved")+" 张");
-                return String.join(" · ",data);
+                if(!movie&&j.optDouble("captureFps",0)>0){
+                    data.add(String.format(Locale.US,"实测 %.1f fps · 平均 %.1f ms · 最长 %.1f ms",
+                        j.optDouble("captureFps"),j.optDouble("meanIntervalMs"),j.optDouble("maxIntervalMs")));
+                    data.add(j.optInt("burstDepth",1)>1?"队列 "+j.optInt("burstDepth"):"兼容单发");
+                }
+                String issue=j.optString("issue","");
+                return String.join(" · ",data)+(issue.isEmpty()?"":"\n"+issue);
             }
             if(r.group.startsWith("SHIFT_")){
                 String text="实拍 "+j.getInt("saved")+" 张";

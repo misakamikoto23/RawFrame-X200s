@@ -94,7 +94,7 @@ final class MovieTake {
             .put("availableEisModes",eis==null?JSONObject.NULL:new JSONArray(eis))
             .put("availableOisDataModes",samples==null?JSONObject.NULL:new JSONArray(samples))
             .put("stabilizationRequest","Camera template OIS, EIS off, no OIS samples requested");
-        diag.put("version","1.15.0").put("id",id).put("targetFps",fps)
+        diag.put("version","1.18.0").put("id",id).put("targetFps",fps)
             .put("bitratePreset",bitrate.name()).put("targetBitrateBps",bitrate.uhdTarget(fps));
         if(report.getUsableSpace()<Take.RESERVE+(test?bitrate.testBytes(fps):256000000L))
             throw new IOException("预留存储空间不足");

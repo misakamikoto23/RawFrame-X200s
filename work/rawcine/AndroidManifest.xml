@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="lab.x200s.raw" android:versionCode="20" android:versionName="1.15.0">
+    package="lab.x200s.raw" android:versionCode="23" android:versionName="1.18.0">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera.raw" android:required="false"/>
