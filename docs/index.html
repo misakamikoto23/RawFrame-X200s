@@ -133,7 +133,7 @@
               <a class="doc-card" href="adr/index.html">
                 <div class="card-kicker">03 · 架构与工程</div>
                 <h3>架构决策记录（ADR）</h3>
-                <p>沉淀影响长期演进的关键技术取舍（ADR-0001 ~ 0005），含否决选项与复评触发条件。</p>
+                <p>沉淀影响长期演进的关键技术取舍（ADR-0001 ~ 0006），含否决选项与复评触发条件。</p>
                 <span class="doc-card-foot">浏览 ADR 列表 →</span>
               </a>
               <a class="doc-card" href="roadmap.html">
@@ -209,7 +209,9 @@
               <p>随项目提交持续追加，完整记录见 <a href="changelog.html">演进与变更日志</a>。</p>
             </div>
             <div class="callout good">
-              <p><strong>2026-12-23 · T1.2：</strong>通用模式可横滑调节 EV、监看 LUT 和 RAW 拍摄模式，点按精调。四种<a href="product-ux.html#finder-guides">取景辅助</a>只用于预览。为开发工作树，未发布新版本。</p>
+              <p><strong>2026-12-23 · T1.3：</strong><a href="product-ux.html#fusion-retry">后台融合与历史重试</a>完成主机与模拟器验证：原片落盘可继续拍摄，合成 DNG 已提交时只补 JPEG。<a href="adr/index.html#adr-0006">ADR-0006</a>。未增加 OEM 真机结论。</p>
+              <p><strong>2026-12-23 · T0.4：</strong>修复 SDK 定位后，7330e4d 的托管 CI 主机与 Android 作业均通过，覆盖至 T1.2。</p>
+              <p><strong>2026-12-23 · T1.2：</strong>通用模式可横滑调节 EV、监看 LUT 和 RAW 拍摄模式，点按精调。四种<a href="product-ux.html#finder-guides">取景辅助</a>只用于预览。未发布新版本。</p>
               <p><strong>2026-12-22 · T1.1：</strong>设备检测已按镜头说明候选能力和不可用原因。API 30 / 37 模拟器导出的<a href="schemas.html#panel-cap">脱敏报告</a>通过 Schema 校验；未新增真机 PASS。</p>
               <p><strong>2026-12-22 · T0.5：</strong>目标 API 37，移除竖屏硬锁。手机、平板与折叠屏模拟器完成取景、历史和检测页布局检查；<a href="compatibility.html#gates">查看证据边界</a>。当前为开发工作树，未发布新版本。</p>
               <p><strong>2026-12-22 · T0.4：</strong>新增推送与 PR 的主机、Resolve、Android 构建与 Lint 工作流。<a href="schemas.html#continuous-integration">查看检查范围与复现命令</a>。不计入设备实测。</p>

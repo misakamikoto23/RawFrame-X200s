@@ -60,17 +60,16 @@ final class PortableShot {
             (lastNs-firstNs)/1e6/intervals);
     }
 
-    private PortableHdr hdr;
-    private String hdrError;
-    private volatile PortableShift shift;
+    private FusionInputs inputs;
+    private String inputError;
+    private String lastName;
+    private long lastBytes;
     private ShiftMotion motion;
-    void beginShift(DeviceCatalog.Lens lens,int degrees,int count,int stops,android.os.Handler handler,
-                    java.util.function.Consumer<String> progress)throws Exception{
+    void beginShift(DeviceCatalog.Lens lens,int count,int stops,android.os.Handler handler)throws Exception{
         report.put("mode",count==ShiftBracket.HDR?"HDR_SHIFT":"SHIFT").put("shiftTarget",count);
         if(count==ShiftBracket.HDR)report.put("bracketStops",stops).put("bracketEv",new org.json.JSONArray(ShiftBracket.order(stops)));
         MovieTake.json(dir,"capture.json",report);
-        shift=new PortableShift(context,camera,format,width,height,degrees,dir,count,stops);
-        shift.cache(cache);shift.progress=progress;
+        inputs=new FusionInputs(camera,report);
         try{
             CameraCharacteristics logical=lens.physical==null?camera:
                 context.getSystemService(CameraManager.class).getCameraCharacteristics(lens.id);
@@ -87,12 +86,27 @@ final class PortableShot {
     void motionFrame(int index,CaptureResult data,TotalCaptureResult total){
         if(motion!=null)motion.onFrame(index,data,total);
     }
-    void addShift(Image im,CaptureResult data)throws Exception{
-        shift.add(im,data,saved-1);
-    }
-    void cancelShift(){
-        PortableShift running=shift;
-        if(running!=null)running.cancel();
+    void recordInput(CaptureResult data,ShiftBracket plan)throws Exception{
+        if(inputs==null||inputError!=null)return;
+        try{
+            if(!report.has("shiftTarget")){
+                Long t=get(data,CaptureResult.SENSOR_EXPOSURE_TIME);
+                Integer iso=get(data,CaptureResult.SENSOR_SENSITIVITY);
+                if(t==null||iso==null||!plan.accept(saved-1,saved-1,t,iso))
+                    throw new IOException("镜头未按设定的快门与 ISO 曝光");
+            }
+            inputs.add(data,lastName,lastBytes,lastNs,saved-1);
+            report.put("saved",saved);
+            if(saved==report.optInt("shiftTarget",3)){
+                // A process death between the last write and service start must be retryable.
+                csv.getFD().sync();
+                report.put("fusionState","queued");
+                MovieTake.json(dir,"capture.json",report);
+            }
+        }catch(Exception e){
+            inputError=PortableCamera.why(e);
+            if(report.has("shiftTarget"))throw e;
+        }
     }
     private void finishMotion(){
         if(motion==null)return;
@@ -100,37 +114,18 @@ final class PortableShot {
         catch(Exception ignored){}
         motion=null;
     }
-    String finishShift()throws Exception{
-        cache.clear();
-        finishMotion();
-        String result=shift.finish(report);
-        report.put("shiftComplete",true);
-        return result;
-    }
-    void beginHdr(int degrees)throws Exception{
+    void beginHdr()throws Exception{
         report.put("mode","HDR3").put("bracketEv",new org.json.JSONArray(new int[]{0,-1,1}));
         if(dir.getUsableSpace()<RESERVE+24L*width*height)
             throw new IOException("HDR 空间不足，请腾出空间后再拍");
-        hdr=new PortableHdr(context,camera,format,width,height,degrees,dir);
-        hdr.cache=cache;
+        inputs=new FusionInputs(camera,report);
     }
-    void addHdr(Image image,CaptureResult metadata,ShiftBracket plan){
-        if(hdr==null||hdrError!=null)return;
-        try{
-            Long t=get(metadata,CaptureResult.SENSOR_EXPOSURE_TIME);
-            Integer iso=get(metadata,CaptureResult.SENSOR_SENSITIVITY);
-            if(t==null||iso==null||!plan.accept(saved-1,saved-1,t,iso))
-                throw new IOException("镜头未按设定的快门与 ISO 曝光");
-            hdr.add(image,metadata,saved-1);
-        }catch(Exception|OutOfMemoryError e){hdrError=PortableCamera.why(e);}
-    }
-    String finishHdr()throws Exception{
-        cache.clear();
-        if(hdr==null)throw new IOException("HDR 未启动");
-        if(hdrError!=null)throw new IOException(hdrError);
-        String result=hdr.finish(report);
-        report.put("hdrComplete",true);
-        return result;
+
+    String enqueue()throws Exception{
+        if(inputError!=null)throw new IOException(inputError);
+        if(!"queued".equals(report.optString("fusionState")))throw new IOException("融合输入不完整");
+        finish("");
+        return FusionService.submit(context,id);
     }
 
     PortableShot(Context app,CameraCharacteristics c,String cameraId,int format,int width,
@@ -155,7 +150,9 @@ final class PortableShot {
         if(!dir.mkdir())throw new IOException("无法新建拍摄目录");
         Files.write(new File(dir,".rawframe").toPath(),id.getBytes(StandardCharsets.UTF_8),
                 StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE);
-        report.put("version","1.18.0").put("id",id).put("cameraId",cameraId).put("device",Build.MODEL)
+        report.put("schemaVersion","1.0.0").put("coreVersion",FusionJob.CORE_VERSION).put("platform","android")
+                .put("version","1.18.0").put("id",id).put("cameraId",cameraId).put("device",Build.MODEL)
+                .put("createdAtMs",wall)
                 .put("format",name).put("imageFormat",format).put("width",width).put("height",height)
                 .put("rotationDegrees",Math.floorMod(rotationDegrees,360)).put("exifOrientation",orientation)
                 .put("saved",0).put("stage","capturing").put("frames","frames.csv");
@@ -238,7 +235,6 @@ final class PortableShot {
         return w==width&&h==height||format==ImageFormat.JPEG&&w==height&&h==width;
     }
     String save(Image image,CaptureResult metadata)throws Exception{
-        cache.invalidate();
         if(closed||saved>=1_000_000||format==ImageFormat.JPEG&&saved>0)throw new IOException("当前拍摄组已结束");
         if(image==null||image.getFormat()!=format||!sizeMatches(image.getWidth(),image.getHeight()))
             throw new IOException("图像与所选格式或尺寸不符");
@@ -272,6 +268,7 @@ final class PortableShot {
             }
             fileName=file.getName();bytes=file.length();
         }
+        lastName=fileName;lastBytes=bytes;
         int index=saved++;
         if(index==0)firstNs=time;
         else if(time>lastNs){intervals++;maxIntervalNs=Math.max(maxIntervalNs,time-lastNs);}
@@ -308,8 +305,6 @@ final class PortableShot {
         closed=true;
         cache.clear();
         finishMotion();
-        if(shift!=null){shift.close();shift=null;}
-        if(hdr!=null){hdr.close();hdr=null;}
         IOException failure=null;
         try{try{csv.getFD().sync();}finally{csv.close();}}
         catch(IOException e){failure=e;report.put("timelineError",describe(e));}

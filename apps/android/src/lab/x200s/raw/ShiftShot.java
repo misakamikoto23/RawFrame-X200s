@@ -4,7 +4,6 @@ import android.content.*;
 import android.hardware.camera2.*;
 import android.hardware.camera2.params.*;
 import android.media.Image;
-import android.net.Uri;
 import android.os.*;
 import android.util.Rational;
 import java.io.*;
@@ -14,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.*;
 import static android.hardware.camera2.CaptureResult.*;
 
-/** One shutter press. The camera looper owns capture, the disk executor owns DNGs and fusion. */
+/** One shutter press. The camera looper owns capture, the disk executor commits source DNGs before queueing fusion. */
 final class ShiftShot {
     static long space(int n){return n*CinemaDng.BYTES+4096+(288L+96)*1024*1024;}
     static String minimum(int n){
@@ -31,12 +30,8 @@ final class ShiftShot {
     final ShiftBracket hdr;
     final Object[] tokens;
     final int[] byExposure=new int[3];
-    final int[] aligned=new int[3];
-    File fused;
     final long wall=System.currentTimeMillis();
     final File[] files;
-    final float[][] levels;
-    final double[] exposure;
     final JSONObject report=new JSONObject();
     final JSONArray frames=new JSONArray();
     final PixelCodec.Bank plain=new PixelCodec.Bank(0);
@@ -49,8 +44,6 @@ final class ShiftShot {
     volatile String status="等待 RAW",problem="";
     private int gaps;
     private JSONObject sensors;
-    int accepted;
-    float coverage;
     final StringBuilder csv=new StringBuilder("index,file,frame_number,sensor_ns,delta_ns,iso,exposure_ns,focal_mm,ae_lock,awb_lock,focus_diopters,target_ev,actual_ev,requested_ns,requested_iso,requested_period_ns,actual_period_ns\n");
 
     ShiftShot(Context ctx,File root,CameraCharacteristics logical,CameraCharacteristics info,CameraCharacteristics physical,
@@ -58,7 +51,7 @@ final class ShiftShot {
               int orientation,ShiftTiming timing)throws Exception{
         this.ctx=ctx;this.info=info;this.lens=lens;this.orientation=orientation;
         this.timing=timing;hdr=timing.hdr;target=timing.target;
-        files=new File[target];levels=new float[target][19];exposure=new double[target];
+        files=new File[target];
         tokens=new Object[hdr==null?1:3];
         if(root.getUsableSpace()<Take.RESERVE+space(target))throw new IOException("至少留出 "+minimum(target)+" 可用空间");
         cfa=info.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT);
@@ -69,7 +62,7 @@ final class ShiftShot {
         for(int i=0;i<target;i++)files[i]=new File(dir,String.format(Locale.US,"RAW_%02d.dng",i));
         plain.actual=0;plain.payload=CinemaDng.PIXELS;
         motion=new ShiftMotion(ctx,dir,logical,physical,lens,cam);
-        report.put("version","1.18.0").put("id",dir.getName()).put("lensId",lens).put("camera",Build.MODEL)
+        report.put("version","1.18.0").put("createdAtMs",wall).put("id",dir.getName()).put("lensId",lens).put("camera",Build.MODEL)
             .put("target",target).put("targetFps",1e9*target/timing.expectedNs).put("orientationExif",orientation).put("cfa",cfa)
             .put("plannedNs",timing.expectedNs).put("timeoutMs",timing.timeoutMs)
             .put("hdrRequested",hdr!=null).put("bracketStops",hdr==null?0:hdr.stops)
@@ -156,7 +149,6 @@ final class ShiftShot {
         saved=i+1;
         long time=r.get(SENSOR_EXPOSURE_TIME);
         int iso=r.get(SENSOR_SENSITIVITY);
-        exposure[i]=(double)time*iso;
         csv.append(i).append(',').append(files[i].getName()).append(',').append(total.getFrameNumber())
            .append(',').append(ns).append(',').append(delta).append(',').append(iso).append(',').append(time)
            .append(',').append(r.get(LENS_FOCAL_LENGTH)).append(',').append(total.get(CONTROL_AE_LOCK))
@@ -181,16 +173,17 @@ final class ShiftShot {
         csv.append(',').append(timing.iso>0?String.valueOf(timing.periods[lane]):"")
            .append(',').append(actualDuration==null?"":actualDuration.toString());
         csv.append('\n');
-        color(levels[i],r,total,row);
-        frames.put(row);
+        float[] levels=new float[19];
+        color(levels,r,total,row);
+        frames.put(row.put("levels",new JSONArray(levels)));
+        if(saved==target){
+            report.put("saved",saved).put("fusionState","queued");
+            checkpoint("captured");
+        }
     }
     void checkpoint(String stage)throws Exception{
         report.put("stage",stage);
         MovieTake.json(dir,"shift.json",report);
-    }
-    void thermalCheck()throws IOException{
-        if(ctx.getSystemService(PowerManager.class).getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_CRITICAL)
-            throw new IOException("系统温度过高");
     }
     private String sensorSummary(){
         int n=motion.oisSamples();
@@ -203,51 +196,56 @@ final class ShiftShot {
         return "陀螺仪 "+motion.gyroSamples()+" 点  ·  "+clock+"\n"+ois;
     }
     String finish(String reason,int dropped)throws Exception{
-        long start=SystemClock.elapsedRealtime();
         sensors=motion.finish();
-        Uri uri=null;
         if(problem.isEmpty())problem=reason;
         if(saved!=target&&problem.isEmpty())problem="连拍不完整";
-        try{
-            report.put("motion",sensors).put("baseRequestRetry",retry).put("captured",count).put("saved",saved)
-                .put("dropped",dropped).put("longIntervals",gaps).put("captureSpanNs",previous-firstStamp);
-            report.put("savedByExposure",new JSONArray(byExposure));
-            if(hdr!=null)report.put("exposureMismatches",hdr.rejected).put("outOfSequence",hdr.skipped);
-            else report.put("exposureMismatches",timing.invalid);
-            if(byExposure[0]>0)report.put("measuredBaseMeanNs",baseTotal/byExposure[0]);
-            try(Writer f=new OutputStreamWriter(new FileOutputStream(new File(dir,"frames.csv")),"UTF-8")){
-                f.write(csv.toString());
-            }
-            if(problem.isEmpty()){
-                checkpoint("captured");
-                thermalCheck();
-                uri=ShiftFusion.run(this);
-            }
-        }catch(Throwable e){
-            problem=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();
+        report.put("motion",sensors).put("baseRequestRetry",retry).put("captured",count).put("saved",saved)
+            .put("dropped",dropped).put("longIntervals",gaps).put("captureSpanNs",previous-firstStamp);
+        report.put("savedByExposure",new JSONArray(byExposure));
+        if(hdr!=null)report.put("exposureMismatches",hdr.rejected).put("outOfSequence",hdr.skipped);
+        else report.put("exposureMismatches",timing.invalid);
+        if(byExposure[0]>0)report.put("measuredBaseMeanNs",baseTotal/byExposure[0]);
+        try(Writer f=new OutputStreamWriter(new FileOutputStream(new File(dir,"frames.csv")),"UTF-8")){
+            f.write(csv.toString());
         }
         String summary=(lens.equals("3")?"3× 长焦":"1× 主摄")+"  ·  "+saved+" / "+target+" 张原片\n"+sensorSummary()+"\n"+
             (byExposure[0]>0&&timing.slow()?String.format(Locale.CHINA,"实测基准曝光 %.3f 秒\n",baseTotal/1e9/byExposure[0]):"")+
             (hdr==null?"":"实拍 "+hdr.label()+"  ·  "+byExposure[1]+" / "+byExposure[0]+" / "+byExposure[2]+"\n")+
-            (hdr!=null&&accepted>0?"配准 "+hdr.label()+"  ·  "+aligned[1]+" / "+aligned[0]+" / "+aligned[2]+"\n"+
-                (aligned[1]==0||aligned[2]==0?"三档配准不全，HDR 效果受限\n":""):"")+
-            (fused!=null?"已保存合成 Linear DNG\n":"")+
-            (uri==null?"未生成相册 JPEG · "+problem:(accepted>1?"通过配准 "+accepted+" / "+target+"（含参考帧）"+
-             String.format(Locale.CHINA,"\n多帧覆盖约 %.1f%% 的画面",coverage):"仅参考帧，未获得多帧细节")+
-             "\n8192 × 6144 JPEG  ·  相册 / RawFrame")+
-            (gaps>0?"\n有 "+gaps+" 个较长帧间隔":"")+
-            (retry?"\n已精简可选请求后重试":"")+"\n\n"+dir.getAbsolutePath();
-        try{
-            report.put("elapsedAfterCaptureMs",SystemClock.elapsedRealtime()-start).put("problem",problem);
-            if(uri!=null)report.put("galleryUri",uri.toString());
-            checkpoint(uri!=null?"published":fused!=null?"dng_saved":"incomplete");
-        }catch(Exception e){summary+="\n报告保存失败";}
-        SharedPreferences.Editor p=ctx.getSharedPreferences("raw",Context.MODE_PRIVATE).edit();
-        p.putString("shiftSummary",summary).putString("shiftFolder",dir.getAbsolutePath())
-            .putString("shiftDng",fused==null?"":fused.getAbsolutePath())
-            .putString("shiftPhoto",uri==null?"":uri.toString()).apply();
-        return uri==null?(fused!=null?"已存合成 DNG · JPEG 失败":"已存 "+saved+" 张原片 · "+problem):
-            hdr!=null&&(aligned[1]==0||aligned[2]==0)?"三档配准不全 · 已保存可用结果，点「成片」查看":
-            (accepted>1?accepted+" 帧通过 · ":"仅参考帧 · ")+(motion.oisSamples()>0?"OIS "+motion.oisSamples()+" 点":"OIS 未确认")+" · 点「成片」查看";
+            (gaps>0?"有 "+gaps+" 个较长帧间隔\n":"")+(retry?"已精简可选请求后重试\n":"");
+        report.put("captureSummary",summary).put("problem",problem);
+        if(problem.isEmpty())report.put("fusionState","queued");
+        else report.remove("fusionState");
+        checkpoint(problem.isEmpty()?"captured":"incomplete");
+        synchronized(ShiftShot.class){
+            ctx.getSharedPreferences("raw",Context.MODE_PRIVATE).edit()
+                .putString("shiftFolder",dir.getAbsolutePath())
+                .putString("shiftSummary",summary+(problem.isEmpty()?"等待后台融合":problem)+"\n"+dir.getAbsolutePath())
+                .remove("shiftDng").remove("shiftPhoto").apply();
+        }
+        if(!problem.isEmpty())return "已存 "+saved+" 张原片 · "+problem;
+        return "已存 "+saved+" 张原片 · "+FusionService.submit(ctx,dir.getName());
+    }
+
+    static synchronized void updateSummary(Context context,File dir,JSONObject report){
+        SharedPreferences prefs=context.getSharedPreferences("raw",Context.MODE_PRIVATE);
+        // Finishing an older job must not overwrite a newer shutter press.
+        if(!dir.getAbsolutePath().equals(prefs.getString("shiftFolder","")))return;
+        StringBuilder text=new StringBuilder(report.optString("captureSummary",""));
+        int valid=report.optInt("registeredIncludingRef");
+        if(valid>0)text.append(valid>1?"通过配准 "+valid+" / "+report.optInt("target"):"仅参考帧，未获得多帧细节").append('\n');
+        JSONArray lanes=report.optJSONArray("registeredByExposure");
+        if(lanes!=null&&report.optBoolean("hdrRequested")){
+            text.append("三档配准 ").append(lanes.optInt(1)).append(" / ").append(lanes.optInt(0))
+                .append(" / ").append(lanes.optInt(2)).append('\n');
+            if(lanes.optInt(1)==0||lanes.optInt(2)==0)text.append("三档配准不全，HDR 效果受限\n");
+        }
+        if(report.has("supportPercent"))text.append(String.format(Locale.CHINA,"多帧覆盖约 %.1f%% 的画面\n",report.optDouble("supportPercent")));
+        File dng=new File(dir,dir.getName()+"_Linear.dng");
+        if(report.has("linearDng"))text.append("已保存合成 Linear DNG\n");
+        text.append(report.has("galleryUri")?"8192 × 6144 JPEG · 相册 / RawFrame":
+            "未生成相册 JPEG · "+report.optString("fusionIssue")).append("\n\n").append(dir.getAbsolutePath());
+        prefs.edit().putString("shiftSummary",text.toString())
+                .putString("shiftDng",report.has("linearDng")?dng.getAbsolutePath():"")
+                .putString("shiftPhoto",report.optString("galleryUri")).apply();
     }
 }

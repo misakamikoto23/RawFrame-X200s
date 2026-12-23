@@ -230,12 +230,15 @@ final class PortableHdrMerge {
         private final boolean[] written;
         volatile String failure;
 
+        static int sampleStep(int w,int h){
+            return (long)w*h>14_000_000L?2:1;
+        }
         Preview(int w,int h){
             this(w,h,3,false);
         }
         private Preview(int w,int h,int baseline,boolean shift){
             source=w;
-            step=!shift&&(long)w*h>14_000_000L?2:1;
+            step=shift?1:sampleStep(w,h);
             width=(w/step)&~1;height=(h/step)&~1;
             written=shift?new boolean[height/2]:null;
             nv21=new byte[width*height*3/2];
@@ -243,6 +246,14 @@ final class PortableHdrMerge {
                 double v=i/(double)(65536>>baseline);
                 double x=v<=.5?1.5*v/(1+2*v/3):1-.4375/(1+27*(v-.5)/14);
                 tone[i]=(int)(255*(x<=.0031308?12.92*x:1.055*Math.pow(x,1/2.4)-.055)+.5);
+            }
+        }
+        // Only for a dedicated still recovered from its RGB16 output. Unlike portable
+        // JPEGs the original pipeline uses Rec.709, not sRGB, and two distinct knees.
+        void dedicatedTone(int baseline, boolean hdr) {
+            for (int i = 0; i < tone.length; i++) {
+                double scene = i / (double)(65536 >> baseline);
+                tone[i] = (int)Math.round(255 * RawColor.standard709(scene, hdr));
             }
         }
         // Input dimensions are the Bayer mosaic. One output NV21 allocation

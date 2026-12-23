@@ -47,10 +47,19 @@
             </div>
             <div class="timeline">
               <article class="timeline-item">
+                <div class="timeline-date">2026-12-23<span>T1.3 · 后台融合</span></div>
+                <div>
+                  <h3>采集提交原片，融合串行处理，历史页按检查点恢复</h3>
+                  <p><a href="adr/index.html#adr-0006">ADR-0006</a>：原片与有序校准先落盘，单个前台服务接手通用与专用融合，保留条带并行。<a href="schemas.html#panel-capture">capture.json</a> 写入版本、输入与独立的融合状态。历史页提供显式重试与可选通知。</p>
+                  <p><strong>模拟器：</strong>API 30 的 16 张连拍在后台配准时快门已启用；API 37 拒绝通知后，第一组仍在配准时成功启动下一组，两组各留 48 张 DNG。模拟相机静态图案仅 1/16 或 1/48 帧通过，按门槛拒绝合成。1.18.0 的旧组也通过 DNG/CSV 配对并得到相同拒帧结论。</p>
+                  <p><strong>合成输入，不是实拍：</strong>覆盖 HDR3、RAW10/12 紧排、16/48 张 C++ 路径、纯 Java 回退与两组串行；专用合成夹具在 API 30 上配准 15/16，生成 8192 × 6144 Linear DNG 与单份 JPEG。注入严重温控、低内存与受限空间验证暂停；强停后 48 份原片哈希不变，历史重跑成功。另在 DNG 提交后强停，补 JPEG 前后 DNG 哈希一致；已有 JPEG 时可核对而不发布第二份。新增主机 <code>FusionDngTest</code> 覆盖条带、截断、方向和曝光标度。</p>
+                </div>
+              </article>
+              <article class="timeline-item">
                 <div class="timeline-date">2026-12-23<span>T0.4 · CI 修正</span></div>
                 <div>
                   <h3>从运行器的 Android SDK 目录直接调用 sdkmanager</h3>
-                  <p>首次托管运行（35bdc3d）主机作业通过，Android 作业在 SDK 安装前报命令未找到。改为从 <code>ANDROID_HOME</code> 定位工具；保留原 SDK 版本、构建和 APK 检查，不再依赖本地容器预设的 PATH。</p>
+                  <p>首次托管运行（35bdc3d）主机作业通过，Android 作业在 SDK 安装前报命令未找到。改为从 <code>ANDROID_HOME</code> 定位工具；保留原 SDK 版本、构建和 APK 检查，不再依赖本地容器预设的 PATH。7330e4d 的 GitHub Actions 运行 51219642497 两项作业均通过；验证范围至 T1.2。</p>
                 </div>
               </article>
               <article class="timeline-item">

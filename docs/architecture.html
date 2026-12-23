@@ -226,6 +226,21 @@
             </ul>
           </section>
 
+          <section class="section" id="fusion-queue">
+            <div class="section-head">
+              <h2>Android 原片提交与后台融合队列</h2>
+              <p><a href="adr/index.html#adr-0006">ADR-0006</a> · 采集拥有相机，融合只读取已落盘的拍摄组。两者不共享 Image、Activity 或大块缓冲。</p>
+            </div>
+            <ol class="list-compact">
+              <li><strong>采集：</strong><code>PortableShot</code> 原子保存 DNG 或紧排 RAW，核对图像和结果时间戳，提交 <a href="schemas.html#panel-capture">capture.json</a>。专用 <code>ShiftShot</code> 在 <code>shift.json</code> 保存逐帧 19 项校准。采集写入结束即交还快门，不等待配准和显影。</li>
+              <li><strong>调度：</strong><code>FusionService</code> 以组 ID 去重，单个执行器串行处理通用 HDR3、16/32/64 张超分和 48 张 HDR 超分，以及专用超分。组内仍按条带并行。用独立写入租约阻止清理操作，不阻止下一组采集。API 35 起用 mediaProcessing，API 30–34 用 dataSync；通知授权不作为启动条件。</li>
+              <li><strong>输入：</strong>只接受本应用目录与匹配的组号，通用组还须有 <code>.rawframe</code> 标记。<code>BayerDng</code> 只映射已校验的未压缩小端 16 位 CFA 连续条带；RAW10/12 回退文件先按行解包到临时平面。旧组仅在元数据、时间表与实际原片可配对时重放。不会将 RGB、预览图或 ProRAW 当作 Bayer。</li>
+              <li><strong>保护：</strong>在组开始与条带、配准等检查点检查严重温控、系统内存与剩余空间。任务开始需留出输出大小及 256 MiB；处理时低于 128 MiB 中止。受限启动、服务限时、资源不足或进程死亡均不自动清除原片或无限重试。组内工作线程退出后才能释放映射。</li>
+              <li><strong>提交与恢复：</strong><code>ShiftDng</code> 检查所有行、长度并同步后原子发布。重试时已有成片必须通过尺寸、方向与 BaselineExposure 校验，之后只补 JPEG。相册使用限定所有者、目录、类型和组名的 MediaStore 查询及待发布行；系统发布与清单更新间中断，可核对现有照片，不按清单提供的任意 URI 修改相册。</li>
+            </ol>
+            <p>服务位于 Android 层。通用主路径仍通过 JNI 使用 C++ 网格，缺库时保留 Java 回退；三张 HDR 使用 Java。此变更没有把 JNI 切换到 C ABI，后者属于 T2.1。</p>
+          </section>
+
           <section class="section" id="core-abi">
             <div class="section-head">
               <h2>Shared C++ Core C ABI（v1.0.0）</h2>

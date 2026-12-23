@@ -114,10 +114,10 @@
               </article>
 
               <article class="card span-6">
-                <div class="card-kicker">痛点 03 · 拍摄中与融合等待黑窗</div>
-                <h3>多帧连拍与机内融合过程反馈偏弱且阻塞前台</h3>
-                <p class="subtle">拍摄 16/32/48/64 张时用户看不到实时手持稳定性/构图漂移反馈、单帧进度条、预计剩余融合时间或当前温度；且必须停留在拍摄页等待整个配准+融合+写 DNG+发 JPEG 全部结束才能拍下一组，一旦锁屏或切后台容易焦虑甚至误取消。</p>
-                <p><strong>改进方向：</strong>引入<strong>“采集与融合解耦”的后台融合队列</strong>（Foreground Service 通知进度，拍完原片立即恢复取景拍下一组），并在拍摄时提供轻量化稳定度指示圈与阶段进度条。</p>
+                <div class="card-kicker">T1.3 · 后台融合</div>
+                <h3 id="fusion-retry">原片存完即可拍下一组</h3>
+                <p class="subtle">拍摄时请保持前台。原片提交后可继续拍摄或离开取景页；取景页和历史页显示后台进度与排队组数。历史页可选择开启系统通知，拒绝通知不会阻断拍摄或处理。</p>
+                <p>在“历史”点开拍摄组。中断、过热或空间紧张时先排除原因，再点“重新合成”；已有合成 DNG 时只“补存 JPEG”。旧组使用近似色彩时会注明。已有成片、输入缺失或仍在处理的组不提供重复合成按钮。清理须等写入结束。</p>
               </article>
 
               <article class="card span-6">
@@ -199,10 +199,10 @@
                   </tr>
                   <tr data-filter-item="ideas" data-priority="p0" data-category="workflow" data-keywords="后台融合 队列 异步 恢复 断点">
                     <td><span class="state p0">P0</span></td>
-                    <td><strong>采集与融合解耦：后台合成队列 + 失败重试</strong></td>
+                    <td><strong>已落地 T1.3 · 后台融合与失败重试</strong></td>
                     <td>后期与历史工作流</td>
                     <td>拍完 16/32/48/64 张原片立即解锁快门，后台 Foreground Service 排队跑 C++ 融合并显示进度；中断/低内存后可在历史页一键“重新合成”而不丢原片。</td>
-                    <td>需明确热保护暂停与并发内存上限（一次只融合 1 组）；幂等写盘事务。</td>
+                    <td>一次只处理一组；见<a href="architecture.html#fusion-queue">保护与恢复边界</a>。拒帧不会因重试而放宽。</td>
                   </tr>
                   <tr data-filter-item="ideas" data-priority="p0" data-category="ux" data-keywords="网格 水平仪 直方图 斑马 构图">
                     <td><span class="state p0">P0</span></td>

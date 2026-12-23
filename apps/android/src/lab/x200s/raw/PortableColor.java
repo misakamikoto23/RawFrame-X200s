@@ -48,9 +48,14 @@ final class PortableColor {
             ccmSource="SENSOR_FORWARD_MATRIX1 (approximate)";
         }
         if(forward==null)throw new IOException("缺少 RAW 颜色矩阵");
+        float[] values=new float[9];
+        for(int i=0;i<9;i++)values[i]=forward.getElement(i%3,i/3).floatValue();
+        fromForward(values);
+    }
+    void fromForward(float[] values)throws IOException{
         Arrays.fill(matrix,0f);
         for(int col=0;col<3;col++)for(int row=0;row<3;row++)for(int k=0;k<3;k++)
-            matrix[3*col+row]+=XYZ_D50[3*row+k]*forward.getElement(col,k).floatValue();
+            matrix[3*col+row]+=XYZ_D50[3*row+k]*values[k*3+col];
         if(!RawColor.normalize(matrix))throw new IOException("参考帧颜色矩阵无效");
     }
 }

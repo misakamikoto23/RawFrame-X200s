@@ -108,7 +108,7 @@ final class HistoryLibrary {
         String contents(){
             List<String> parts=new ArrayList<>();
             int raw=count(SOURCES)+count(UNFINISHED);
-            if(raw>0)parts.add(raw+" 张原片");
+            if(raw>0)parts.add(id.startsWith("PORT_")?raw+" 个未完成文件":raw+" 张原片");
             if(portableDng>0)parts.add(portableDng+" 张 DNG");
             if(count(PORTABLE)>portableDng)parts.add((count(PORTABLE)-portableDng)+" 张 RAW");
             if(count(LINEAR)>0)parts.add("合成 DNG");

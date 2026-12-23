@@ -24,7 +24,7 @@
         </div>
         <div class="top-actions">
           <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
-          <span class="version-pill">ADR-0001 ~ 0005</span>
+          <span class="version-pill">ADR-0001 ~ 0006</span>
         </div>
       </header>
 
@@ -35,7 +35,7 @@
             <h1 id="main-content" tabindex="-1">架构决策记录（ADR）</h1>
             <p class="lede">凡具有长期维护代价、跨端边界影响或接口兼容约束的决策均在此编号沉淀。后续推翻旧决策时新增条目并标记原 ADR 为“被替代”，绝不悄悄删除历史上下文。</p>
             <div class="doc-meta">
-              <span class="status-pill live">已沉淀 5 项决策</span>
+              <span class="status-pill live">已沉淀 6 项决策</span>
               <span class="tag">新增规范见 governance.html</span>
             </div>
           </header>
@@ -108,6 +108,18 @@
                 <p><strong>成本与复评：</strong>首次构建需获取固定版本依赖。更改 AGP、NDK 或 ABI 时复测常规/纯 Java 切换、APK 内容与 16 KiB 对齐、签名校验和同证书覆盖。原机原证书回归与合成证书验证分别记录。</p>
               </div>
             </details>
+            <details id="adr-0006">
+              <summary>
+                <span>ADR-0006 · 原片先提交，融合由单个前台服务串行执行</span>
+                <span class="summary-meta"><span class="state verified">已采纳</span><span class="tag">2026-12-23</span></span>
+              </summary>
+              <div class="details-body">
+                <p><strong>问题：</strong>通用机在相机回调线程上等配准与条带输出；X200s 专用机把磁盘写入和融合排在同一个执行器。原先的临时平面解除文件名绑定，进程结束后无法引用，不适合作为恢复依据。</p>
+                <p><strong>决策：</strong>原片按旧规则落盘，以原子清单提交有序帧参数。服务只接收受管组 ID，不传 Image、相机、Activity 或大缓冲区；每次从已保存的输入重建工作集。所有模式共享一个串行队列，组内保留条带并行。采集和后台任务各自持有历史写入租约，允许继续拍摄，禁止同时清理正在使用的输入。</p>
+                <p><strong>保护与恢复：</strong>严重温控、系统低内存、空间不足、系统限时或服务启动受限时保留原片。历史页由用户显式重试，进程消失后的排队或运行状态不代表仍在工作。以组 ID 去重，以已校验并原子发布的 Linear DNG 为提交点；重试不替换成片、不重复发布 JPEG，不依据不完整元数据猜测颜色或曝光。</p>
+                <p><strong>备选与代价：</strong>不把原片仅保存在匿名映射或缓存；不使用多个并行任务放大内存峰值；不在开机或后台自动拉起无界重试。Android 15 起使用 <code>mediaProcessing</code>，较早版本使用 <code>dataSync</code> 的本地文件处理用途。代价是按需重新映射和校验原片。若出现新的系统 DNG 存储布局，先用合成数据扩充读取测试，再决定是否扩大准入。</p>
+              </div>
+            </details>
           </section>
 
           <section class="section" id="adr-next">
@@ -116,7 +128,6 @@
               <p>以下决策将在对应里程碑启动前正式成文。</p>
             </div>
             <ul class="list-compact">
-              <li><strong>ADR-0006（Phase 1）：</strong>多帧采集与后台融合队列（Foreground Service）的温控暂停、内存预算与幂等恢复语义。</li>
               <li><strong>ADR-0007（Phase 1）：</strong>Linear DNG 色彩矩阵（CCM / BaselineExposure / Orientation）与主流 RAW 显影器互操作基准。</li>
               <li><strong>ADR-0008（Phase 2）：</strong>iOS Bayer RAW POC 的实机通过门槛与离线桌面融合降级策略。</li>
             </ul>

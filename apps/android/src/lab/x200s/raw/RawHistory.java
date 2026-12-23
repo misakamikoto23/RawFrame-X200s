@@ -13,7 +13,7 @@ final class RawHistory {
     static final int SOURCES=1, UNFINISHED=2, LINEAR=4, CINEMA=8, PORTABLE=1024;
     static final int RAW_KINDS=SOURCES|UNFINISHED|LINEAR|CINEMA|PORTABLE;
     private static final String STAMP="[0-9]{8}_[0-9]{6}_[0-9]{3}";
-    private static final Pattern SHIFT=Pattern.compile("SHIFT_"+STAMP+"_[13]x(?:_(16|32|HDR48|64))?");
+    static final Pattern SHIFT=Pattern.compile("SHIFT_"+STAMP+"_[13]x(?:_(16|32|HDR48|64))?");
     private static final Pattern REEL=Pattern.compile("RF_"+STAMP);
     static final Pattern PORTABLE_DIR=Pattern.compile("PORT_"+STAMP);
     private static final Pattern PORTABLE_FRAME=Pattern.compile("RAW_[0-9]{6}\\.(?:dng|raw)");
@@ -76,8 +76,12 @@ final class RawHistory {
             in.readFully(header);
         }catch(EOFException ex){return false;}
         String s=new String(header,StandardCharsets.ISO_8859_1);
-        return s.startsWith("II*\0")&&s.contains("RawFrame ")&&
-            (linear?s.contains("RawFrame Shift\0")&&s.contains("Linear 709\0"):s.contains(id+"\0"));
+        if(!s.startsWith("II*\0")||!s.contains("RawFrame "))return false;
+        if(!linear)return s.contains(id+"\0");
+        if(PORTABLE_DIR.matcher(id).matches())
+            return s.contains(" Portable Linear 709\0")&&
+                    (s.contains("RawFrame Portable Shift\0")||s.contains("RawFrame Portable HDR\0"));
+        return s.contains("RawFrame Shift\0")&&s.contains("Linear 709\0");
     }
     private static final class Entry {
         final int kind;
@@ -178,8 +182,9 @@ final class RawHistory {
                     String name=file.getFileName().toString();
                     int kind;
                     if(portable){
-                        if(!PORTABLE_FRAME.matcher(name).matches())continue;
-                        kind=PORTABLE;
+                        if(TEMP.matcher(name).matches())kind=UNFINISHED;
+                        else if(PORTABLE_FRAME.matcher(name).matches())kind=PORTABLE;
+                        else continue;
                     }else if(cinema){
                         if(!sequence.matcher(name).matches()&&!name.equals(".frame.part"))continue;
                         kind=CINEMA;

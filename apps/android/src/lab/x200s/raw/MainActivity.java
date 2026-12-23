@@ -843,6 +843,9 @@ public final class MainActivity extends BackActivity {
                 "采集约 "+ShiftTiming.estimateSec(shiftCount,ShiftTiming.time(den),bracketStops)+" 秒  ·  建议用支架":
                 hdrPhoto()?"±"+bracketStops+" EV 与基准各 16 张  ·  保持构图  ·  右下角切换":
                 "对准静物  ·  点按一次  ·  右下角选张数或 HDR";
+            String queue=FusionService.summary();
+            if(idle&&!queue.isEmpty()&&now>=noteUntil&&!looksOpen()&&!exposureOpen())
+                line="后台 · "+queue+"  ·  可继续拍摄";
             guide.setText(line);guide.setTextColor(rec||burst!=null?AMBER:SOFT);
             ui.postDelayed(this,rec?240:330);
         }
@@ -965,7 +968,7 @@ public final class MainActivity extends BackActivity {
     }
     private void photoHelp(){
         new AlertDialog.Builder(this).setTitle(photoName()+"  ·  "+shiftCount+" 张 RAW")
-          .setMessage("选 1× 或 3×，对准有细节的静物，轻点白色快门。自然握稳直到计数完成，融合期间请保持前台。\n\n"+
+          .setMessage("选 1× 或 3×，对准有细节的静物，轻点白色快门。保持前台并握稳直到原片存完。后台融合时可继续拍摄，失败可从历史重试。\n\n"+
               "手动快门最慢 1 秒。慢门使用短曝光提高取景流畅度，实拍以所选参数为准。请固定手机。16 / 32 / 64 张为同曝光超分。\n\n"+
               "48 张 HDR 固定 ISO，各档拍 16 张。选择 ±1、±2 或 ±3 EV，最长快门为基准的 2、4 或 8 倍。超出镜头能力时请缩短基准快门或减小范围。\n\n"+
               "合成 8192 × 6144 线性 DNG 和相册 JPEG。默认保留全部原片，点「成片」查看统计或另存合成 DNG。点顶部「历史」管理历次拍摄，长按「成片」可一键清理。当前至少需要 "+ShiftShot.minimum(shiftCount)+" 空间。")
@@ -984,6 +987,8 @@ public final class MainActivity extends BackActivity {
         String path=prefs.getString("shiftFolder","");
         String dng=prefs.getString("shiftDng","");
         if(!path.isEmpty()){
+            String queued=FusionService.status(new File(path).getName());
+            msg=msg.replace("等待后台融合",queued.isEmpty()?"后台任务未完成，请在历史查看":queued);
             String[] remaining=new File(path).list((dir,name)->name.matches("RAW_[0-9]{2}\\.dng"));
             if(remaining!=null)msg+="\n\n当前剩余 "+remaining.length+" 张连拍原片";
         }
@@ -1006,7 +1011,7 @@ public final class MainActivity extends BackActivity {
         d.show();
     }
     private void openHistory(int filter){
-        if(!active||inUse()||locked||benchMode||switching||RawHistory.busy()){
+        if(!active||inUse()||locked||benchMode||switching){
             show("请等待拍摄、保存或清理完成");return;
         }
         startActivity(new Intent(this,HistoryActivity.class).putExtra("filter",filter)

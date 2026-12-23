@@ -1,12 +1,16 @@
 package lab.x200s.raw;
 
+import android.Manifest;
 import android.app.*;
 import android.content.*;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.LruCache;
 import android.view.*;
 import android.widget.*;
@@ -16,6 +20,7 @@ import java.nio.file.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
+import org.json.JSONObject;
 import static lab.x200s.raw.HistoryLibrary.*;
 import static lab.x200s.raw.MediaNames.LOG;
 import static lab.x200s.raw.MediaNames.DOWNLOAD;
@@ -34,6 +39,9 @@ public final class HistoryActivity extends BackActivity {
     private HistoryLibrary data;
     private ListView list;
     private TextView totals,notice,sort,all,manage,empty,quick;
+    private TextView notifyToggle, detailState;
+    private String detailId;
+    private boolean fusionRefresh;
     private HistoryDialog quickDialog;
     private AlertDialog modal,basePicker;
     private int filter;
@@ -91,6 +99,9 @@ public final class HistoryActivity extends BackActivity {
             filters.addView(t,p);
         }
         notice=text("",12,SOFT,false);notice.setPadding(dp(12),dp(6),dp(12),dp(6));put(tools,notice,M,W,0);
+        notifyToggle=button("开启后台融合通知",v->requestNotices());
+        notifyToggle.setVisibility(View.GONE);
+        put(tools,notifyToggle,M,W,0);
         FrameLayout stage=new FrameLayout(this);
         put(root,new AdaptivePane(stage,tools,true),M,0,1);
         empty=text("",15,SOFT,false);empty.setGravity(Gravity.CENTER);
@@ -108,7 +119,59 @@ public final class HistoryActivity extends BackActivity {
     }
     @Override protected void onResume(){
         super.onResume();
+        FusionService.listen(fusionListener);
+        showQueue();
         if(refreshOnResume&&!working){refreshOnResume=false;reload();}
+    }
+    @Override protected void onPause(){
+        if(!FusionService.summary().isEmpty())refreshOnResume=true;
+        FusionService.detach(fusionListener);
+        super.onPause();
+    }
+    private final FusionService.Listener fusionListener=(id,result)->{
+        if(!live())return;
+        showQueue();
+        if(id.equals(detailId)&&detailState!=null){
+            detailState.setText(result.isEmpty()?FusionService.status(id):result);
+            detailState.setVisibility(View.VISIBLE);
+        }
+        if(!result.isEmpty()){
+            fusionRefresh=true;
+            refreshIfIdle();
+        }
+    };
+    private void refreshIfIdle(){
+        if(!fusionRefresh||working||!selected.isEmpty()||modal!=null&&modal.isShowing())return;
+        reload();
+    }
+    private void requestNotices(){
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED
+                &&(!getPreferences(0).getBoolean("askedNotices",false)
+                ||shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))){
+            getPreferences(0).edit().putBoolean("askedNotices",true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},13);
+            return;
+        }
+        try{
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));
+        }catch(ActivityNotFoundException e){toast("请在系统设置中开启通知");}
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
+        super.onRequestPermissionsResult(code,names,results);
+        if(code==13){
+            showQueue();
+            if(results.length==0||results[0]!=PackageManager.PERMISSION_GRANTED)
+                toast("未开启通知，仍可在历史中查看进度");
+        }
+    }
+    private void showQueue(){
+        String queue=FusionService.summary();
+        String hint=filter==COPIES||filter==RECORDS?"按整组统计，清理时可单选文件类型。":"轻点查看详情，勾选右侧方框进行批量管理。";
+        notice.setText((data!=null&&data.skipped>0?data.skipped+" 项无法核验，已排除。":"")+
+                (queue.isEmpty()?hint:"后台融合 · "+queue));
+        boolean disabled=!getSystemService(NotificationManager.class).areNotificationsEnabled();
+        notifyToggle.setVisibility(disabled&&(filter==0||filter==PHOTOS)?View.VISIBLE:View.GONE);
     }
     @Override protected void onDestroy(){
         quickDialog.close();if(modal!=null)modal.dismiss();if(basePicker!=null)basePicker.dismiss();
@@ -116,12 +179,12 @@ public final class HistoryActivity extends BackActivity {
     }
     @Override boolean consumeBack(){
         if(selected.isEmpty())return false;
-        selected.clear();selection();rows.notifyDataSetChanged();
+        selected.clear();selection();rows.notifyDataSetChanged();refreshIfIdle();
         return true;
     }
     private void reload(){
         if(!live()||working)return;
-        working=true;data=null;selected.clear();images.evictAll();render();
+        fusionRefresh=false;working=true;data=null;selected.clear();images.evictAll();render();
         final Context app=getApplicationContext();
         io.execute(()->{
             try{
@@ -132,7 +195,7 @@ public final class HistoryActivity extends BackActivity {
                 for(PublishedHistory.Item item:gallery.items)
                     next.addCopy(new Copy(item.group,item.kind,item.name,item.mime,item.uri.toString(),
                             item.bytes,()->item.remove(app)),item.when);
-                runOnUiThread(()->{if(live()){working=false;data=next;render();}});
+                runOnUiThread(()->{if(live()){working=false;data=next;render();refreshIfIdle();}});
             }catch(IOException|RuntimeException e){
                 runOnUiThread(()->{if(live()){working=false;render();empty.setText("读取失败，请检查存储并刷新");}});
             }
@@ -148,8 +211,7 @@ public final class HistoryActivity extends BackActivity {
             tabs[i].setTextColor(i==filter?BG:SOFT);tabs[i].setSelected(i==filter);
             tabs[i].setBackground(shape(i==filter?AMBER:0xff1c1d21,19));
         }
-        notice.setText((data!=null&&data.skipped>0?data.skipped+" 项无法核验，已排除。":"")+
-            (filter==COPIES||filter==RECORDS?"按整组统计，清理时可单选文件类型。":"轻点查看详情，勾选右侧方框进行批量管理。"));
+        showQueue();
         empty.setText(working?"正在核对本应用的原片、成片和记录…":"这里还没有素材");
         rows.notifyDataSetChanged();list.setSelection(0);selection();
     }
@@ -243,6 +305,13 @@ public final class HistoryActivity extends BackActivity {
         body.setPadding(dp(22),dp(8),dp(22),0);
         TextView info=text(detail.toString(),14,SOFT,false);info.setLineSpacing(dp(2),1f);put(body,info,M,W,0);
         TextView capture=text("",14,WHITE,false);put(body,capture,M,W,0);
+        TextView state=text(FusionService.status(g.id),14,AMBER,true);
+        state.setPadding(0,dp(8),0,0);
+        state.setVisibility(state.length()==0?View.GONE:View.VISIBLE);
+        put(body,state,M,W,0);
+        TextView retry=button("",null);
+        retry.setVisibility(View.GONE);
+        put(body,retry,M,W,0);
         for(int i=0;i<names.size();i++){
             final Runnable action=actions.get(i);
             TextView b=button(names.get(i),v->{modal.dismiss();action.run();});
@@ -251,24 +320,74 @@ public final class HistoryActivity extends BackActivity {
         modal=new AlertDialog.Builder(this).setTitle(g.title()).setView(scroll)
                 .setNegativeButton("关闭",null).setPositiveButton("管理本组",(d,i)->choose(Collections.singleton(g.id))).show();
         AlertDialog opened=modal;
+        detailId=g.id;
+        detailState=state;
+        opened.setOnDismissListener(d->{
+            detailId=null;
+            detailState=null;
+            refreshIfIdle();
+        });
         for(ReportHistory.Item r:g.records)if(r.file.getFileName().toString().matches("(shift|movie|take|capture)\\.json")){
-            io.execute(()->{
-                String result=captureStats(r);
-                if(!result.isEmpty())runOnUiThread(()->{
-                    if(live()&&opened.isShowing()){capture.setPadding(0,dp(8),0,0);capture.setText(result);}
-                });
-            });
+            io.execute(()->readDetails(g,r,opened,capture,state,retry));
             break;
         }
     }
-    private static String captureStats(ReportHistory.Item r){
+    private void readDetails(Group group, ReportHistory.Item record, AlertDialog opened,
+                             TextView capture, TextView state, TextView retry) {
+        String stats="", label="", action="";
         try{
-            if(r.bytes<=0||r.bytes>1024*1024||!r.unchanged())return "";
-            byte[] bytes=new byte[(int)r.bytes];
-            try(DataInputStream in=new DataInputStream(Files.newInputStream(r.file,LinkOption.NOFOLLOW_LINKS))){
-                in.readFully(bytes);
+            if(!record.unchanged())throw new IOException("记录已更新，请刷新");
+            JSONObject report=FusionJob.readReport(record.file);
+            stats=captureStats(record,report);
+            if(group.matches(PHOTOS)){
+                label=FusionJob.stateLabel(report);
+                action=FusionJob.retryAction(record.file.getParent(),report);
+                if(group.count(MediaNames.JPEG)>0){
+                    action=action.equals("补存 JPEG")?"核对已发布 JPEG":"";
+                    if(!action.isEmpty())label="相册已有照片，可核对并恢复发布记录";
+                }
+                if("published".equals(report.optString("fusionState"))
+                        &&(group.linear==null||group.count(MediaNames.JPEG)==0))
+                    label="成片曾发布，部分文件已移走或当前不可见";
             }
-            org.json.JSONObject j=new org.json.JSONObject(new String(bytes,StandardCharsets.UTF_8));
+        }catch(Exception e){
+            if(e instanceof FileSystemException||e instanceof SecurityException)label="素材无法读取或已移走，请刷新";
+            else if(e instanceof IOException)label=PortableCamera.why(e);
+            else label="拍摄记录不完整";
+        }
+        String info=stats, status=label, title=action;
+        runOnUiThread(()->{
+            if(!live()||!opened.isShowing())return;
+            if(!info.isEmpty()){capture.setPadding(0,dp(8),0,0);capture.setText(info);}
+            if(!FusionService.active(group.id)&&state.length()==0&&!status.isEmpty()){
+                state.setText(status);
+                state.setVisibility(View.VISIBLE);
+            }
+            if(title.isEmpty()||FusionService.active(group.id))return;
+            retry.setText(title);
+            retry.setVisibility(View.VISIBLE);
+            retry.setOnClickListener(v->{
+                retry.setEnabled(false);
+                io.execute(()->retryFusion(record,opened));
+            });
+        });
+    }
+    private void retryFusion(ReportHistory.Item record, AlertDialog opened){
+        String outcome;
+        try{
+            if(!record.unchanged())throw new IOException("拍摄记录已更新，请刷新后重试");
+            outcome=FusionService.submit(getApplicationContext(),record.group);
+        }catch(IOException|RuntimeException e){outcome="原片或记录已变更，请刷新后重试";}
+        String message=outcome;
+        runOnUiThread(()->{
+            if(!live())return;
+            if(opened.isShowing())opened.dismiss();
+            toast(message);
+            showQueue();
+        });
+    }
+    private static String captureStats(ReportHistory.Item r,JSONObject j){
+        try{
             if(r.group.startsWith("PORT_")||r.group.startsWith("RFVIDEO_")){
                 boolean movie=r.group.startsWith("RFVIDEO_");
                 List<String> data=new ArrayList<>();
@@ -292,6 +411,7 @@ public final class HistoryActivity extends BackActivity {
                     if(j.has("shiftSupportPercent"))data.add(String.format(Locale.CHINA,
                         "多帧覆盖 %.1f%%",j.optDouble("shiftSupportPercent")));
                     if(j.has("shiftFallback"))data.add("回退原因 "+j.optString("shiftFallback"));
+                    if(j.optBoolean("legacyDngCalibration"))data.add("旧组 · DNG 色彩近似重建");
                     if(j.optInt("jpegWidth")>0)data.add("JPEG "+j.optInt("jpegWidth")+" × "+j.optInt("jpegHeight"));
                     else if(j.has("shiftPreviewError"))data.add("JPEG 未保存");
                     if(j.optBoolean("shiftComplete"))

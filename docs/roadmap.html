@@ -62,7 +62,7 @@
                 <ul>
                   <li>多 OEM 真机矩阵实测（X200s / Ace 2 / Xperia / Pixel 等）</li>
                   <li>✅ 内联参数、EV 快调与四项取景辅助</li>
-                  <li>✅ 设备能力卡与脱敏 JSON；继续后台融合队列</li>
+                  <li>✅ 设备能力卡与脱敏 JSON、后台融合队列与历史重试</li>
                   <li>Linear DNG 主流显影器色彩互操作验证</li>
                 </ul>
               </article>
@@ -158,7 +158,7 @@
                     <td><strong>新增 CI 工作流（GitHub Actions）</strong>：推送与 PR 自动运行 <code>core/</code> CTest、纯 Java 单测、Resolve、Gradle Debug 构建 + Lint、APK 检查及严格文档校验。</td>
                     <td>工程架构</td>
                     <td>CI 绿灯可复现；<a href="schemas.html#continuous-integration">验证摘要</a>清晰区分“主机合成测试”与“未运行的真机测试”。</td>
-                    <td><span class="state done">工作流已落地</span><br>本地 act 两作业通过；以相应提交的 GitHub Actions 记录为准。</td>
+                    <td><span class="state done">托管运行通过</span><br>7330e4d 两项 GitHub Actions 作业通过；不含真机。</td>
                   </tr>
                   <tr data-filter-item="tasks" data-phase="p0" data-status="done">
                     <td><strong>T0.5</strong></td>
@@ -184,21 +184,21 @@
                     <td>调节 EV、LUT、连拍模式时不遮挡取景画面；核心参数操作步数从 2–3 步降至 1 步。</td>
                     <td><span class="state done">模拟器验收通过</span><br><a href="product-ux.html#inline-controls">内联参数</a>与<a href="product-ux.html#finder-guides">取景辅助</a>；实机负载待测。</td>
                   </tr>
-                  <tr data-filter-item="tasks" data-phase="p1" data-status="progress">
+                  <tr data-filter-item="tasks" data-phase="p1" data-status="done">
                     <td><strong>T1.3</strong></td>
                     <td>Phase 1</td>
                     <td><strong>采集与融合解耦：后台合成队列（Foreground Service）与失败重试</strong>；并在 <code>capture.json</code> 写入 <code>schemaVersion</code> / <code>coreVersion</code></td>
                     <td>体验 UX (P0)</td>
                     <td>拍完 16/48 张原片立即解锁下一拍；杀进程/低空间不丢原片，历史页可幂等重跑合成；立 ADR-0006。</td>
-                    <td><span class="state progress">下一步</span></td>
+                    <td><span class="state done">主机与模拟器验收通过</span><br><a href="adr/index.html#adr-0006">ADR-0006</a> · <a href="architecture.html#fusion-queue">重试边界</a>；仍需 OEM 温控与续拍实测。</td>
                   </tr>
-                  <tr data-filter-item="tasks" data-phase="p1" data-status="planned">
+                  <tr data-filter-item="tasks" data-phase="p1" data-status="progress">
                     <td><strong>T1.4</strong></td>
                     <td>Phase 1</td>
                     <td><strong>多品牌真机矩阵验证与 DNG 互操作审计</strong>：按实机协议完成 vivo X200s、OnePlus Ace 2、Sony Xperia 5 III 及至少 1–2 台 Pixel/Samsung 基线测试</td>
                     <td>设备验证</td>
                     <td>各机型每镜头写入 <a href="compatibility.html">兼容矩阵</a>；Linear DNG 在 Lightroom / RawTherapee / rawpy 验证通过；立 ADR-0007。</td>
-                    <td><span class="state planned">待启动</span></td>
+                    <td><span class="state progress">下一步</span><br>显影器与真机证据分开验收。</td>
                   </tr>
                   <tr data-filter-item="tasks" data-phase="p1" data-status="planned">
                     <td><strong>T1.5</strong></td>

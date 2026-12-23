@@ -19,30 +19,17 @@ import java.nio.file.StandardCopyOption;
 final class PortableRaw {
     private PortableRaw(){}
 
-    /** One per serial burst writer. Only the exact Image that produced a
-     * compact DNG plane may reuse its pixels for HDR or super-resolution.
-     * Retain the allocation, never the previous frame's validity. */
+    /** One per burst writer. Keep only reusable storage, not a camera Image. */
     static final class Cache {
         private ByteBuffer pixels,block;
-        private Image owner;
-        private long timestamp;
-        void invalidate(){owner=null;}
-        void clear(){invalidate();pixels=null;block=null;}
-        private ByteBuffer unpack(Image image,PackedBayer plane)throws IOException{
-            invalidate();
+        void clear(){pixels=null;block=null;}
+        private ByteBuffer unpack(PackedBayer plane)throws IOException{
             long bytes=2L*plane.width*plane.height;
             if(bytes>Integer.MAX_VALUE)throw new IOException("RAW 数据超过 DNG 缓冲区上限");
             if(pixels==null||pixels.capacity()!=bytes)pixels=ByteBuffer.allocateDirect((int)bytes);
             plane.unpackTo(pixels);
-            timestamp=image.getTimestamp();
-            owner=image;
             // DngCreator may rewind the buffer. Give it a separate view.
             return pixels.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        }
-        ByteBuffer take(Image image){
-            boolean valid=owner!=null&&owner==image&&timestamp==image.getTimestamp();
-            invalidate();
-            return valid?pixels.duplicate():null;
         }
         private ByteBuffer scratch(PackedBayer plane){
             if(plane.rowBytes==plane.stride)return null;
@@ -88,7 +75,6 @@ final class PortableRaw {
     }
     static String write(File destination,Image image,CameraCharacteristics info,
                         CaptureResult result,int exifOrientation,Cache cache)throws IOException{
-        cache.invalidate();
         try{
             if(exifOrientation<1||exifOrientation>8)throw new IOException("DNG 方向无效");
             PackedBayer b=plane(image);
@@ -104,7 +90,7 @@ final class PortableRaw {
                         try{dng.writeImage(out,image);}
                         finally{src.limit(limit);src.position(0);}
                     }else{
-                        ByteBuffer pixels=cache.unpack(image,b);
+                        ByteBuffer pixels=cache.unpack(b);
                         dng.writeByteBuffer(out,new Size(b.width,b.height),pixels,0L);
                     }
                 }

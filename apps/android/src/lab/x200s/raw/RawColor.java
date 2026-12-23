@@ -14,6 +14,16 @@ final class RawColor {
     private static final int LEFT=(3840-W)/2,TOP=(2160-H)/2;
     static final float GRAY=.18f;
 
+    /** Rec.709 transfer and shoulder used by the dedicated native stills / Standard monitor. */
+    static double standard709(double scene, boolean hdr) {
+        if (scene <= 0) return 0;
+        double x;
+        if (hdr && scene > .5) x = 1 - .4375 / (1 + 27 * (scene - .5) / 14);
+        else if (scene <= .75) x = 1.5 * scene / (1 + 2 * scene / 3);
+        else x = 1 - .25 / (1 + 8 * (scene - .75) / 3);
+        return x < .018053968510807 ? 4.5 * x : 1.09929682680944 * Math.pow(x, .45) - .09929682680944;
+    }
+
     static final class Card {
         final float[] trim;
         final float green;

@@ -566,8 +566,8 @@ final class PortableCamera {
                         }
                     }
                     burst=new PortableShot(app,lens.info,lens.key,output.format,output.size.getWidth(),output.size.getHeight(),degrees);
-                    if(shift)burst.beginShift(lens,degrees,goal,bracket==null?1:bracket.stops,h,progress->send(SAVING,progress));
-                    else if(bracket!=null)burst.beginHdr(degrees);
+                    if(shift)burst.beginShift(lens,goal,bracket==null?1:bracket.stops,h);
+                    else if(bracket!=null)burst.beginHdr();
                     if(shift||bracket!=null){
                         lockedDistance=holdDistance();
                         if(lockedDistance!=null&&!isolated){
@@ -700,8 +700,7 @@ final class PortableCamera {
             try(Image im=pair.image){
                 if(target.saved!=pair.index)throw new IOException("RAW 顺序不符");
                 name=target.save(im,selected);
-                if(shift)target.addShift(im,selected);
-                else if(bracket!=null)target.addHdr(im,selected,bracket);
+                target.recordInput(selected,bracket);
             }catch(Exception|OutOfMemoryError e){error=why(e);}
             final String storage=name,failure=error;
             h.post(()->written(storage,failure));
@@ -816,28 +815,19 @@ final class PortableCamera {
         try(Image im=frame){
             frame=null;
             actual=burst.save(im,metadata);
-            if(shift){
-                burst.motionFrame(burst.saved-1,metadata,total);
-                burst.addShift(im,metadata);
-            }
-            else if(bracket!=null)burst.addHdr(im,metadata,bracket);
+            if(shift)burst.motionFrame(burst.saved-1,metadata,total);
+            burst.recordInput(metadata,bracket);
         }catch(Exception|OutOfMemoryError e){endBurst(why(e));return;}
         if(goal>0&&burst.saved>=goal)completeStills();else h.post(this::next);
     }
     private void completeStills(){
-        if(shift&&burst.saved==goal){
-            send(SAVING,"已保存 "+goal+" 张原片 · 正在配准超分…");
-            stopSession();
+        if((shift||bracket!=null)&&burst.saved==goal){
             try{
-                if(retired||hot())throw new IOException("退出拍摄或设备温度过高");
-                actual=burst.finishShift();
-            }catch(Exception|OutOfMemoryError e){endBurst("超分未完成 · "+why(e));return;}
-        }else if(!shift&&bracket!=null&&burst.saved==3){
-            send(SAVING,"3 张原片已保存 · 正在对齐并融合 HDR…");
-            try{
-                if(retired||hot())throw new IOException("退出拍摄或设备温度过高");
-                actual=burst.finishHdr();
-            }catch(Exception|OutOfMemoryError e){endBurst("HDR 未完成 · "+why(e));return;}
+                actual="原片 · "+burst.enqueue();
+            }catch(Exception|OutOfMemoryError e){
+                endBurst("原片已保留 · "+why(e));
+                return;
+            }
         }
         endBurst("");
     }
@@ -938,8 +928,6 @@ final class PortableCamera {
     }
     void close(){
         retired=true;
-        PortableShot pending=burst;
-        if(pending!=null)pending.cancelShift();
         h.post(this::dispose);
     }
     private void dispose(){

@@ -1,16 +1,9 @@
 package lab.x200s.raw;
 
-import android.content.*;
-import android.graphics.*;
+import android.graphics.ImageFormat;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CaptureResult;
-import android.hardware.camera2.params.*;
-import android.media.ExifInterface;
-import android.media.Image;
-import android.net.Uri;
 import android.os.Build;
-import android.os.PowerManager;
-import android.provider.MediaStore;
 import java.io.*;
 import java.nio.*;
 import java.nio.channels.FileChannel;
@@ -19,25 +12,19 @@ import java.util.Arrays;
 import java.util.function.BooleanSupplier;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import static android.provider.MediaStore.MediaColumns.*;
 
-/** 0, −1, +1 EV. The caller has committed each original before add() and keeps
- * the history lease until close(). A failed bracket never replaces a source. */
+/** File-backed input, output and JPEG conversion shared by queued HDR and super-resolution. */
 final class PortableHdr implements AutoCloseable {
-    private static final String ALBUM="Pictures/RawFrame/";
-    private static final String PENDING=IS_PENDING+"=1 AND "+OWNER_PACKAGE_NAME+"=? AND "+RELATIVE_PATH+"=?";
-    private final Context context;
-    private final CameraCharacteristics info;
-    private final int format,orientation;
+    final FusionJob job;
     final int w,h,cfa;
-    private final File dir;
-    private final long wall=System.currentTimeMillis();
     final PortableHdrMerge.Frame[] frames;
-    final PortableColor color=new PortableColor();
+    final PortableColor[] colors;
+    private final int orientation;
+    private final File dir;
+    private final long wall;
+    private final PortableColor color;
     private RandomAccessFile scratch;
     private ByteBuffer block;
-    PortableRaw.Cache cache;
-    private volatile boolean cancelled;
     int count;
 
     static boolean supports(CameraCharacteristics info,int format,int w,int h){
@@ -56,51 +43,68 @@ final class PortableHdr implements AutoCloseable {
                 info.getAvailableCaptureResultKeys().contains(CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL);
         }catch(RuntimeException e){return false;}
     }
-    PortableHdr(Context app,CameraCharacteristics info,int format,int w,int h,int degrees,File dir)throws IOException{
-        this(app,info,format,w,h,degrees,dir,3);
+    PortableHdr(FusionJob job)throws Exception{
+        this.job=job;
+        dir=job.dir;
+        wall=job.wall;
+        orientation=job.orientation;
+        w=job.width;h=job.height;cfa=job.cfa;
+        frames=new PortableHdrMerge.Frame[job.target];
+        colors=new PortableColor[job.target];
+        JSONArray inputs=job.report.optJSONArray("fusionInputs");
+        if(inputs==null){
+            if(job.report.has("fusionInputs"))throw new IOException("融合参数格式无效");
+            inputs=FusionInputs.legacy(dir,job.report,job.target);
+            job.report.put("fusionInputs",inputs).put("legacyDngCalibration",true);
+        }
+        if(inputs.length()!=job.target)throw new IOException("融合参数与原片数量不匹配");
+        try{
+            for(int i=0;i<inputs.length();i++){
+                check();
+                JSONObject input=inputs.getJSONObject(i);
+                String name=input.getString("file");
+                long bytes=input.getLong("bytes");
+                long stamp=input.getLong("timestampNs");
+                if(i>0&&stamp<=frames[i-1].stamp)throw new IOException("原片时间戳乱序");
+                try(FileChannel file=FusionInputs.source(dir,i,name,bytes)){
+                    ByteBuffer plane=name.endsWith(".dng")?
+                        new BayerDng(file,w,h,cfa).samples(file):rawPlane(file);
+                    float[] black=FusionInputs.numbers(input.getJSONArray("black"),4);
+                    PackedBayer.checkLevels(job.report.getInt("rawStorageBits"),input.getInt("white"),black);
+                    frames[i]=new PortableHdrMerge.Frame(plane,black,input.getInt("white"),stamp,
+                            input.getLong("exposureNs"),input.getInt("iso"));
+                }
+                colors[i]=FusionInputs.color(input);
+                count++;
+            }
+            color=colors[0];
+        }catch(Exception|Error failure){
+            close();
+            throw failure;
+        }
     }
-    /** The same input staging, output writer and preview serve both the three
-     * exposure bracket and the longer PortableShift stack. */
-    PortableHdr(Context app,CameraCharacteristics info,int format,int w,int h,int degrees,File dir,int target)throws IOException{
-        if(!supports(info,format,w,h)||degrees%90!=0||target!=3&&!ShiftBracket.valid(target))
-            throw new IOException("当前 RAW 不符合融合条件");
-        frames=new PortableHdrMerge.Frame[target];
-        context=app.getApplicationContext();this.info=info;this.format=format;this.w=w;this.h=h;this.dir=dir;
-        orientation=CinemaDng.orientation(degrees);
-        cfa=info.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT);
-    }
-    void cancel(){cancelled=true;}
-    void check()throws IOException{
-        if(cancelled||Thread.currentThread().isInterrupted())throw new IOException("已取消融合");
-        if(context.getSystemService(PowerManager.class).getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_CRITICAL)
-            throw new IOException("温度过高，已停止融合");
-    }
+    void check()throws IOException{job.check();}
 
-    // Use an unlinked app-private file so Android can reclaim clean mapped pages.
-    // Write before mapping; a full volume must cause an IOException, not SIGBUS.
-    private ByteBuffer stage(Image image,Image.Plane plane,int bits)throws IOException{
-        File cacheDir=context.getCacheDir();
-        if(cacheDir==null||cacheDir.getUsableSpace()<(128L<<20)+2L*w*h)throw new IOException("融合临时空间不足");
+    private ByteBuffer rawPlane(FileChannel original)throws Exception{
+        int bits=job.report.getInt("rawStorageBits");
+        if(bits!=10&&bits!=12&&bits!=16||original.size()!=(long)w*h*bits/8)
+            throw new IOException("原始 RAW 长度或位深无效");
+        ByteBuffer source=original.map(FileChannel.MapMode.READ_ONLY,0,original.size());
+        if(bits==16)return source;
+        // Only packed fallback files need a temporary unpacked copy. Never modify an original.
+        File cacheDir=job.app.getCacheDir();
+        if(cacheDir==null||cacheDir.getUsableSpace()<(128L<<20)+2L*w*h)
+            throw new FusionService.Paused("融合临时空间不足");
         if(scratch==null){
             File temp=File.createTempFile("rf-stack-",".plane",cacheDir);
-            boolean unlinked=false;
-            try{
-                scratch=new RandomAccessFile(temp,"rw");
-                Files.delete(temp.toPath());unlinked=true;
-            }finally{if(!unlinked){close();temp.delete();}}
+            try{scratch=new RandomAccessFile(temp,"rw");}
+            finally{Files.deleteIfExists(temp.toPath());}
+            block=ByteBuffer.allocateDirect(2*w*64);
         }
-        long bytes=2L*w*h,start=bytes*count;
-        FileChannel file=scratch.getChannel();
-        ByteBuffer compact=cache==null?null:cache.take(image);
-        if(compact!=null){
-            // Already unpacked for DngCreator on this same writer thread.
-            writePlane(file,compact,w,h,2*w,16,count,null,()->cancelled);
-        }else{
-            int stride=plane.getRowStride();
-            if(block==null&&(bits!=16||stride!=2*w))block=ByteBuffer.allocateDirect(2*w*64);
-            writePlane(file,plane.getBuffer(),w,h,stride,bits,count,block,()->cancelled);
-        }
-        return file.map(FileChannel.MapMode.READ_ONLY,start,bytes);
+        FileChannel output=scratch.getChannel();
+        long start=output.size(),bytes=2L*w*h;
+        writePlane(output,source,w,h,w*bits/8,bits,(int)(start/bytes),block,job::cancelled);
+        return output.map(FileChannel.MapMode.READ_ONLY,start,bytes);
     }
     static void writePlane(FileChannel file,ByteBuffer source,int w,int h,int stride,int bits,int index,
                            ByteBuffer block,BooleanSupplier cancelled)throws IOException{
@@ -125,36 +129,6 @@ final class PortableHdr implements AutoCloseable {
             while(part.hasRemaining())if(file.write(part)<=0)throw new IOException("RAW 临时写入中断");
         }
         if(file.size()!=start+bytes)throw new IOException("RAW 暂存长度不符");
-    }
-    PortableHdrMerge.Frame read(Image image,CaptureResult r,int index)throws Exception{
-        check();
-        if(index!=count||index<0||index>=frames.length||image==null||r==null||image.getFormat()!=format||
-            image.getWidth()!=w||image.getHeight()!=h)throw new IOException("RAW 帧序、尺寸或元数据异常");
-        Long time=r.get(CaptureResult.SENSOR_EXPOSURE_TIME),stamp=r.get(CaptureResult.SENSOR_TIMESTAMP);
-        Integer iso=r.get(CaptureResult.SENSOR_SENSITIVITY);
-        if(time==null||iso==null||stamp==null||stamp!=image.getTimestamp()||index>0&&stamp<=frames[index-1].stamp)
-            throw new IOException("拍摄参数缺失、乱序或与原片不匹配");
-        int bits=format==ImageFormat.RAW10?10:format==ImageFormat.RAW12?12:16;
-        Image.Plane[] planes=image.getPlanes();
-        if(planes.length!=1||bits==16&&planes[0].getPixelStride()!=2)throw new IOException("RAW 平面异常");
-        float[] black=r.get(CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL);
-        Integer white=r.get(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL);
-        if(white==null)white=info.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL);
-        if(black==null){
-            BlackLevelPattern pattern=info.get(CameraCharacteristics.SENSOR_BLACK_LEVEL_PATTERN);
-            if(pattern==null)throw new IOException("缺少 RAW 黑电平");
-            int[] fixed=new int[4];pattern.copyTo(fixed,0);
-            black=new float[]{fixed[0],fixed[1],fixed[2],fixed[3]};
-        }
-        PackedBayer.checkLevels(bits,white==null?0:white,black);
-        // Use a single white balance and colour matrix across the bracket.
-        if(index==0)color.read(info,cfa,r);
-        return new PortableHdrMerge.Frame(stage(image,planes[0],bits),black,white,stamp,time,iso);
-    }
-    void add(Image image,CaptureResult r,int index)throws Exception{
-        PortableHdrMerge.Frame frame=read(image,r,index);
-        if(index>0)frame.verify(frames[0],index);
-        frames[count++]=frame;
     }
     ShiftDng writer(int scale,boolean hdr)throws IOException{return writer(scale,hdr,3);}
     ShiftDng writer(int scale,boolean hdr,int baseline)throws IOException{return writer(scale,hdr,baseline,0);}
@@ -210,66 +184,16 @@ final class PortableHdr implements AutoCloseable {
         return album(report,preview,"HDR","hdr");
     }
     String album(JSONObject report,PortableHdrMerge.Preview preview,String label,String prefix)throws Exception{
-        boolean shift="shift".equals(prefix);
-        try{
-            if(preview==null)throw new IOException("内存不足");
-            if(shift){
-                if(preview.failure!=null)throw new IOException(preview.failure);
-                if(preview.width!=2*w||preview.height!=2*h||!preview.complete())
-                    throw new IOException("全分辨率 JPEG 条带不完整");
-            }
-            check();
-            Uri uri=publish(preview);
-            report.put("galleryUri",uri.toString()).put("jpegWidth",preview.width).put("jpegHeight",preview.height);
-            return label+" · 合成 DNG 与相册 JPEG 已保存"+(shift?" · "+preview.width+"×"+preview.height:"");
-        }catch(Exception|OutOfMemoryError e){
-            report.put(prefix+"PreviewError",e.toString());
-            if(shift){
-                String why=e instanceof OutOfMemoryError?"内存不足":e.getMessage();
-                if(why==null||why.isEmpty())why="编码或相册写入失败";
-                return label+" · 合成 DNG 已保存，未发布全分辨率 JPEG · "+why;
-            }
-            return label+" · 合成 DNG 已保存，未发布 JPEG";
-        }
+        job.checkpointDng();
+        if(preview==null)throw new IOException("内存不足，已保存合成 DNG，可稍后补存 JPEG");
+        if(preview.failure!=null)throw new IOException(preview.failure);
+        if("shift".equals(prefix)&&(preview.width!=2*w||preview.height!=2*h||!preview.complete()))
+            throw new IOException("全分辨率 JPEG 条带不完整");
+        job.publish(preview.nv21,preview.width,preview.height);
+        return label+" · 合成 DNG 与相册 JPEG 已保存";
     }
-    private Uri publish(PortableHdrMerge.Preview p)throws Exception{
-        ContentResolver resolver=context.getContentResolver();
-        String[] args={context.getPackageName(),ALBUM};
-        ContentValues v=new ContentValues();
-        v.put(DISPLAY_NAME,dir.getName()+".jpg");v.put(MIME_TYPE,"image/jpeg");
-        v.put(RELATIVE_PATH,ALBUM);v.put(DATE_TAKEN,wall);v.put(IS_PENDING,1);
-        Uri uri=resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),v);
-        if(uri==null)throw new IOException("无法创建相册照片");
-        boolean complete=false;
-        try{
-            try(OutputStream out=resolver.openOutputStream(uri,"w")){
-                if(out==null)throw new IOException("无法写入相册");
-                ShiftPlan.OrientedJpeg stream=new ShiftPlan.OrientedJpeg(out,orientation);
-                YuvImage image=new YuvImage(p.nv21,ImageFormat.NV21,p.width,p.height,null);
-                if(!image.compressToJpeg(new Rect(0,0,p.width,p.height),96,stream))throw new IOException("JPEG 编码失败");
-                stream.flush();
-            }
-            BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;
-            try(InputStream in=resolver.openInputStream(uri)){BitmapFactory.decodeStream(in,null,options);}
-            if(options.outWidth!=p.width||options.outHeight!=p.height)throw new IOException("JPEG 尺寸不符");
-            try(InputStream in=resolver.openInputStream(uri)){
-                if(in==null||new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION,0)!=orientation)
-                    throw new IOException("JPEG 方向不符");
-            }
-            check();
-            v.clear();v.put(IS_PENDING,0);
-            if(resolver.update(uri,v,PENDING,args)!=1)throw new IOException("相册发布失败");
-            complete=true;
-            return uri;
-        }finally{
-            if(!complete)try{resolver.delete(uri,PENDING,args);}catch(RuntimeException ignored){}
-        }
-    }
-    /** Called on the owner after all rendering workers have exited. cancel()
-     * only sets a flag and must never invalidate a mapping in use. */
     @Override public void close(){
         Arrays.fill(frames,null);count=-1;block=null;
-        if(cache!=null){cache.clear();cache=null;}
         if(scratch!=null){
             // Reclaim even a multi-gigabyte scratch file immediately, without
             // waiting for the VM to collect the now unreachable read-only views.

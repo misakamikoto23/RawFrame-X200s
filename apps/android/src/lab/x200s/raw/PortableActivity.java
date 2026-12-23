@@ -121,7 +121,10 @@ public final class PortableActivity extends BackActivity implements TextureView.
         notice.setPadding(dp(12),dp(8),dp(12),dp(8));notice.setMaxLines(4);
         FrameLayout.LayoutParams q=new FrameLayout.LayoutParams(W,W,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         q.setMargins(dp(12),0,dp(12),dp(12));stage.addView(notice,q);
-        notice.setOnClickListener(v->{if(state==ERROR)reopen();});
+        notice.setOnClickListener(v->{
+            if(state==ERROR)reopen();
+            else if(state==READY)history.performClick();
+        });
         LinearLayout parameters=new LinearLayout(this);
         parameters.setOrientation(LinearLayout.VERTICAL);
         tray=new ControlTray(this,parameters,this::updateBack);
@@ -286,7 +289,7 @@ public final class PortableActivity extends BackActivity implements TextureView.
         tray.choices("通用相机 · 拍摄帮助",catalog.pro?help:Arrays.copyOf(help,4),-1,i->{
             if(i==0){report();return;}
             if(i==4){DeviceCatalog.switchTo(this,false);return;}
-            String[] notes={"在照片模式选择 HDR、超分或 HDR 超分。对准静物，持稳拍摄，保留原片。",
+            String[] notes={"选择 HDR 或超分，持稳到原片保存。融合在后台进行，可继续拍摄。点「历史」查看进度、重试或开启通知。",
                 "SDR、8 位 RAW 转 Log 或 HLG10。录像无声，LUT 仅用于监看，待机时使用 SDR 模拟。",
                 "点画面对焦，绿色框表示已合焦。进入设备检测可查看镜头限制。"};
             toast(notes[i-1]);
@@ -571,13 +574,25 @@ public final class PortableActivity extends BackActivity implements TextureView.
             count==-48?"0 / −"+bracketStops+" / +"+bracketStops+" EV · 各 16 张 · 机内超分":
             count<0?"手持稳拍静物 · 保留原片 · 轻微位移用于超分":
             photo.raw()?"横滑调节 EV、LUT 或拍摄模式 · 点按展开":"JPEG 保存至相册  ·  原始格式由镜头决定");
-        notice.setText(status+(state==ERROR?"\n点此重试，或切换镜头":""));
-        showLook();notice.setClickable(state==ERROR);
-        notice.setVisibility(status.isEmpty()?View.GONE:View.VISIBLE);
+        showStatus();
+        showLook();
         timer.setVisibility(state==RECORDING?View.VISIBLE:View.GONE);
         shutter.setContentDescription(state==RECORDING||state==CAPTURING?"停止":video?"开始录像":"拍照");
         shutter.setEnabled(state==READY||state==RECORDING||state==CAPTURING||state==ERROR);
         shutter.invalidate();
+    }
+    private final FusionService.Listener fusionListener = (id, result) -> {
+        if (!active || state != READY) return;
+        if (!result.isEmpty()) status = result;
+        showStatus();
+    };
+    private void showStatus() {
+        String queue = state == READY ? FusionService.summary() : "";
+        String text = queue.isEmpty() ? status : "后台 · " + queue + "\n可继续拍摄 · 点此查看历史";
+        if (state == ERROR) text += "\n点此重试，或切换镜头";
+        notice.setText(text);
+        notice.setClickable(state == ERROR || !queue.isEmpty());
+        notice.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
     }
     private final Runnable tick=new Runnable(){
         public void run(){
@@ -657,9 +672,11 @@ public final class PortableActivity extends BackActivity implements TextureView.
         super.onResume();if(catalog==null||isFinishing())return;
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){restart();return;}
         active=true;orientation.enable();guides.setRunning(true);
+        FusionService.listen(fusionListener);
         state=OPENING;status="正在打开镜头…";drawControls();open();
     }
     @Override protected void onPause(){
+        FusionService.detach(fusionListener);
         active=false;if(orientation!=null)orientation.disable();
         if(guides!=null)guides.setRunning(false);
         close();super.onPause();

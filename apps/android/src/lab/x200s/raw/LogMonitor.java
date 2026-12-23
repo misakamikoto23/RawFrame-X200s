@@ -71,11 +71,7 @@ public final class LogMonitor extends View {
             return x<.018?4.5*x:1.099*Math.pow(x,.45)-.099;
         }
         private static double standard(double scene){
-            // Match value (.75) and slope (2/3) at the knee. Highlights approach
-            // white asymptotically. Use the continuous Rec.709 OETF at the toe.
-            if(scene<=0)return 0;
-            double x=scene<=.75?1.5*scene/(1+2*scene/3):1-.25/(1+8*(scene-.75)/3);
-            return x<.018053968510807?4.5*x:1.09929682680944*Math.pow(x,.45)-.09929682680944;
+            return RawColor.standard709(scene,false);
         }
         private static int channel(double x){
             return Math.max(0,Math.min(255,(int)Math.round(255*x)));

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://rawframe.local/schemas/capture-manifest.schema.json",
   "title": "RawFrame Capture Manifest (capture.json)",
-  "description": "Per-take capture, timing, calibration, alignment, and fusion summary written by PortableShot / PortableShift / PortableHdr (baseline v1.18.0, with forward-compatible schemaVersion & coreVersion fields).",
+  "description": "Per-take capture, timing, calibration, alignment, and fusion summary. Replay and provenance fields are optional for pre-queue captures.",
   "type": "object",
   "required": [
     "version",
@@ -27,7 +27,7 @@
     },
     "coreVersion": {
       "type": "string",
-      "description": "Shared C++ core algorithm version (e.g. rawframe-core 1.0.0).",
+      "description": "Bundled shared core version, not proof that native fusion ran. See shiftEngine for the selected super-resolution implementation.",
       "examples": ["1.0.0"]
     },
     "platform": {
@@ -39,6 +39,10 @@
       "type": "string",
       "description": "Application version string that produced this take.",
       "examples": ["1.18.0"]
+    },
+    "createdAtMs": {
+      "type": "integer", "minimum": 0,
+      "description": "Capture time in Unix milliseconds. Not the sensor clock or the later processing time."
     },
     "id": {
       "type": "string",
@@ -74,7 +78,8 @@
     "saved": { "type": "integer", "minimum": 0 },
     "stage": {
       "type": "string",
-      "enum": ["capturing", "finished", "interrupted"]
+      "enum": ["capturing", "finished", "interrupted"],
+      "description": "Acquisition state. A finished set of originals does not imply a published composite."
     },
     "frames": {
       "type": "string",
@@ -118,6 +123,46 @@
     "bracketEv": {
       "type": "array",
       "items": { "type": "integer" }
+    },
+    "fusionState": {
+      "type": "string",
+      "enum": ["queued", "running", "paused", "failed", "dng_saved", "published"],
+      "description": "Durable checkpoint, not a liveness guarantee. Stale queued/running jobs require explicit retry."
+    },
+    "fusionIssue": { "type": "string" },
+    "fusionAttempt": { "type": "integer", "minimum": 0 },
+    "legacyDngCalibration": {
+      "type": "boolean",
+      "description": "Legacy replay approximates color from paired DNG tags instead of the original Camera2 transform."
+    },
+    "legacyIssue": { "type": "string" },
+    "fusionInputs": {
+      "type": "array", "maxItems": 64,
+      "description": "In acquisition order. An interrupted capture may have fewer calibrated inputs than saved frames.",
+      "items": {
+        "type": "object",
+        "required": ["file", "bytes", "timestampNs", "exposureNs", "iso", "black", "white", "gains", "ccm", "wbSource", "ccmSource"],
+        "properties": {
+          "file": { "type": "string", "pattern": "^RAW_[0-9]{6}\\.(dng|raw)$" },
+          "bytes": { "type": "integer", "minimum": 1 },
+          "timestampNs": { "type": "integer", "minimum": 1 },
+          "exposureNs": { "type": "integer", "minimum": 1 },
+          "iso": { "type": "integer", "minimum": 1 },
+          "black": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number", "minimum": 0 } },
+          "white": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "gains": {
+            "type": "array", "minItems": 4, "maxItems": 4,
+            "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 64 },
+            "description": "White-balance multipliers in physical CFA site order."
+          },
+          "ccm": {
+            "type": "array", "minItems": 9, "maxItems": 9, "items": { "type": "number" },
+            "description": "Camera to linear sRGB D65 in column-major order."
+          },
+          "wbSource": { "type": "string" },
+          "ccmSource": { "type": "string" }
+        }
+      }
     },
     "shiftEngine": {
       "type": "string",

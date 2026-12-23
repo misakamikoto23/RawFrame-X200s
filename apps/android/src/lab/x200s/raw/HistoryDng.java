@@ -29,6 +29,14 @@ final class HistoryDng {
     static boolean linear(Path file)throws IOException{
         return new HistoryDng().check(file,null,false);
     }
+    // Rebuilding a JPEG requires the original geometry and scale, not just a valid byte count.
+    static boolean matchesLinear(Path file,int width,int height,int orientation,int baseline)throws IOException{
+        HistoryDng image=new HistoryDng();
+        if(!image.check(file,null,false))return false;
+        int exposure=image.offset(50730,10,1);
+        return image.scalar(256,4,width)&&image.scalar(257,4,height)&&image.scalar(274,3,orientation)
+                &&exposure>=0&&image.b.getInt(exposure)==baseline&&image.b.getInt(exposure+4)==1;
+    }
     private boolean check(Path file,String reel,boolean movie)throws IOException{
         if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS))return false;
         try(FileChannel ch=FileChannel.open(file,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS)){

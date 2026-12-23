@@ -119,6 +119,9 @@ def test_java_suite() -> None:
             "Portable adapter & framing tests",
             [
                 src_pkg / "PackedBayer.java",
+                src_pkg / "BayerDng.java",
+                src_pkg / "HistoryDng.java",
+                src_pkg / "ShiftDng.java",
                 src_pkg / "VideoChoice.java",
                 src_pkg / "PortableRate.java",
                 src_pkg / "RawWindow.java",
@@ -131,6 +134,7 @@ def test_java_suite() -> None:
                 src_pkg / "LogBitrate.java",
                 src_pkg / "ExposureControl.java",
                 tools / "PackedBayerTest.java",
+                tools / "FusionDngTest.java",
                 tools / "VideoChoiceTest.java",
                 tools / "PortableRateTest.java",
                 tools / "RawWindowTest.java",
@@ -145,6 +149,7 @@ def test_java_suite() -> None:
             ],
             [
                 "lab.x200s.raw.PackedBayerTest",
+                "lab.x200s.raw.FusionDngTest",
                 "lab.x200s.raw.VideoChoiceTest",
                 "lab.x200s.raw.PortableRateTest",
                 "lab.x200s.raw.RawWindowTest",

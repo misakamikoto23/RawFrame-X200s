@@ -65,10 +65,13 @@
                         <tr><td>版本与身份</td><td><code>schemaVersion</code> / <code>coreVersion</code> / <code>version</code> / <code>platform</code> / <code>id</code></td><td>分离应用、算法与契约版本；<code>id</code> 形如 <code>PORT_YYYYMMDD_HHMMSS_SSS</code>。</td></tr>
                         <tr><td>输入与校准</td><td><code>format</code> / <code>width</code> / <code>height</code> / <code>cfa</code> / <code>whiteLevel</code> / <code>blackLevel[4]</code></td><td><code>cfa</code> 枚举 0=RGGB, 1=GRBG, 2=GBRG, 3=BGGR；保留 <code>.raw</code> 离线恢复所需元数据。</td></tr>
                         <tr><td>连拍节奏</td><td><code>burstDepth</code> / <code>captureFps</code> / <code>meanIntervalMs</code> / <code>maxIntervalMs</code> / <code>burstFallback</code></td><td>基于相邻已保存帧的传感器时间戳计算，不含末帧后置融合耗时。</td></tr>
+                        <tr><td>重放输入</td><td><code>createdAtMs</code> / <code>fusionInputs[]</code> / <code>legacyDngCalibration</code></td><td>毫秒纪元时间与传感器时钟分开。逐帧存相对文件名、长度、时间戳与曝光（ns）、ISO、黑白电平、CFA 位置顺序的增益、列主序 3×3 CCM 和来源。无图像数据与坐标。旧版配对 DNG 只用 AsShotNeutral 与 ForwardMatrix1 近似恢复色彩，并明确标注。</td></tr>
+                        <tr><td>后台检查点</td><td><code>fusionState</code> / <code>fusionIssue</code> / <code>fusionAttempt</code></td><td>采集 <code>stage</code> 与合成分离。queued / running 不是存活保证；暂停 paused、失败 failed 可手动重试；dng_saved 只补 JPEG；published 不重复发布。每次真正执行增加尝试次数。</td></tr>
                         <tr><td>超分与回退</td><td><code>shiftEngine</code> / <code>shiftAccepted</code> / <code>shiftSupportPercent</code> / <code>shiftPhaseCoverage</code> / <code>shiftFallback</code></td><td>明确区分 <code>native-grid</code>、<code>java-affine</code> 与未来 <code>core-c-abi</code>，记录每帧拒帧原因。</td></tr>
                       </tbody>
                     </table>
                   </div>
+                  <p>T1.3 起新通用清单写入 <code>schemaVersion=1.0.0</code>、<code>coreVersion=1.0.0</code> 和 <code>platform=android</code>。这些字段对旧清单仍为可选。核心版本描述工程绑定的算法基线，不证明已用 C ABI 或运行过原生融合。专用 <code>shift.json</code> 仍沿用独立格式与行主序矩阵。</p>
                 </div>
               </div>
 
@@ -126,7 +129,7 @@
             <pre class="code-block" role="region" aria-label="主机测试运行命令" tabindex="0"><code># 默认快速全量回归（约 25 秒）：
 #   1) core/ CMake + CoreAbiTest
 #   2) ShiftDynamicAlignTest / ShiftDynamicMergeTest / ShiftHighlightTest
-#   3) 12 项零 SDK 纯 Java 单测（自动适配 JDK 8 与 JDK 17+）
+#   3) 13 项零 SDK 纯 Java 单测（含 Bayer 条带与 Linear DNG 恢复边界）
 #   4) 4 份 JSON Schema 语法与元信息 + 12 份 Python 脚本语法检查
 #   5) HTML 文档全站链接、锚点、标题层级与 Manifest 严格校验
 python3 tools/run_host_tests.py --strict-docs
