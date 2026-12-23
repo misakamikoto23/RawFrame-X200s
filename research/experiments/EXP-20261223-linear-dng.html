@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11251f">
+  <meta name="description" content="12 份合成 Linear DNG 在 Lightroom Classic、RawTherapee 与 rawpy 下的方向、颜色通道、灰阶和基准曝光互操作实验。">
+  <link rel="icon" type="image/svg+xml" href="../../docs/favicon.svg">
+  <title>Linear DNG 跨显影器互操作 · 原帧 RAW 实验</title>
+  <link rel="stylesheet" href="../../docs/assets/docs.css">
+  <script defer src="../../docs/assets/site-manifest.js"></script>
+  <script defer src="../../docs/assets/docs.js"></script>
+</head>
+<body data-doc-id="exp-linear-dng" data-doc-root="../../docs">
+  <a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+  <div class="site-shell">
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航栏"><a class="brand" href="../../docs/index.html">返回文档总览</a></aside>
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+          <nav class="breadcrumb" aria-label="面包屑导航"><ol><li><a href="../../docs/index.html">工程文档</a></li><li>互操作实验</li></ol></nav>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
+          <span class="version-pill">T1.4 · 2026-12-23</span>
+        </div>
+      </header>
+      <div class="page-layout">
+        <div class="content">
+          <header class="page-heading">
+            <p class="eyebrow">EXP-20261223 · Linear DNG</p>
+            <h1 id="main-content" tabindex="-1">三款显影器能否正确读取同一组 Linear DNG？</h1>
+            <p class="lede">12 份合成输入在三条链路都能解码，方向与基础颜色检查通过。相同场景的 18% 灰在不同曝光标度下并不总是等亮。读取成功不等于默认显影一致。</p>
+            <div class="doc-meta"><span class="status-pill live">主机与模拟器合成验证</span><span class="tag">非 OEM 实拍</span><span class="tag">App 1.18.0 · Core / Schema 1.0.0</span></div>
+          </header>
+          <section class="section" id="method">
+            <div class="section-head"><h2>问题、样本与方法</h2></div>
+            <p>假设 A：生产写入器的三通道 RGB16、方向和中性灰可以被三款软件识别。假设 B：只要在不同线性标度上同步写入 BaselineExposure，三款软件都能保持相同的默认中灰亮度。分别检验，不能用 A 推出 B。</p>
+            <ul class="list-compact">
+              <li><strong>受控输入：</strong><a href="../../apps/android/tools/ShiftDngTest.java">ShiftDngTest</a> 调用生产 <code>ShiftDng</code> 写 6 张 768 × 512 非对称色卡。固定 UTC，D65 线性 Rec.709，曝光 8 ms、ISO 200、黑 0、白 65535、WB 1:1:1。基准 +3 EV 覆盖 EXIF 1 / 3 / 6 / 8；方向 1 再测 +4 / +5 EV。</li>
+              <li><strong>补充输入：</strong>T1.3 的 6 份模拟器融合输出（下表），源于数值合成的多相位 Bayer 测试序列。API 30 arm64 手机模拟器 RSR1.210722.013.A4；API 37 arm64 平板及折叠屏模拟器 CE2A.260420.051.A3。没有真实 SKU 或光学镜头，不能验证 HAL、实拍颜色或解析力。</li>
+              <li><strong>环境：</strong>macOS 27.2 arm64。Lightroom Classic 15.3 使用独立测试目录、添加原文件、无导入预设、原照白平衡，导出 16 位 sRGB TIFF，未缩放、未输出锐化、未开启 HDR 输出。RawTherapee 5.10（Ubuntu 24.04 amd64）CLI 中性流程，未加载自选配置。rawpy 0.28.0 / LibRaw 0.22.2，16 位线性 sRGB、相机白平衡、关闭自动提亮与最大值调整。</li>
+              <li><strong>判据：</strong>核对全尺寸与旋转。将色卡按 EXIF 逆旋转后，首行红绿蓝块主通道分别正确且超过其余通道最大值的 1.2 倍，灰阶前四级严格上升、全部不倒序，中性阶各通道差小于满量程 1%；同标度旋转对照导出中心值容差 256/65535。此为回归判据，不是色差标准。另核对 LibRaw 未显影的前三通道与 TIFF 存储码值完全一致。</li>
+            </ul>
+          </section>
+          <section class="section" id="results">
+            <div class="section-head"><h2>结果：能解码，但曝光响应不同</h2></div>
+            <div class="table-wrap">
+              <table>
+                <caption>同一 18% 灰色块中心，RGB16 数值（不同处理链的传递函数不同）</caption>
+                <thead><tr><th scope="col">标度</th><th scope="col">每场景单位码值</th><th scope="col">Lightroom Classic</th><th scope="col">RawTherapee</th><th scope="col">rawpy 线性</th></tr></thead>
+                <tbody>
+                  <tr><td>+3 EV</td><td>8192</td><td>42685 / 42638 / 42690</td><td>10624 / 10624 / 10627</td><td>1475 / 1475 / 1475</td></tr>
+                  <tr><td>+4 EV</td><td>4096</td><td>42707 / 42603 / 42677</td><td>7051 / 7052 / 7054</td><td>737 / 737 / 737</td></tr>
+                  <tr><td>+5 EV</td><td>2048</td><td>42732 / 42626 / 42701</td><td>4383 / 4383 / 4385</td><td>369 / 369 / 369</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>色卡 6/6 × 3 读出。+3 EV 的四个方向在逆旋转后，所测中灰一致。以同一款显影器比较 +3 至 +5 EV 的绿色通道，Lightroom 的中灰范围为 35 个码值，RawTherapee 与 rawpy 的输出明显随线性存储标度变暗。不能将不同软件的输出数值直接相减解释为曝光误差。</p>
+            <p>灰阶场景值为 0、0.0625、0.25、0.5、1、2、4、7.5。+3 EV 的绿色通道按此顺序为：</p>
+            <pre><code>Lightroom     0  22711  48791  58461  63242  64970  65439  65530
+RawTherapee   0   5551  12709  18172  25464  35198  48191  63700
+rawpy         0    512   2048   4096   8192  16384  32768  61440</code></pre>
+            <div class="table-wrap">
+              <table>
+                <caption>6 份补充样本：三款软件均产出全尺寸非恒定 RGB16，EXIF 6 只旋转一次</caption>
+                <thead><tr><th scope="col">样本</th><th scope="col">输入宽 × 高</th><th scope="col">输出宽 × 高</th><th scope="col">基准</th><th scope="col">三端读取</th></tr></thead>
+                <tbody>
+                  <tr><td>通用 HDR3</td><td>768 × 576</td><td>576 × 768</td><td>+3 EV</td><td>通过</td></tr>
+                  <tr><td>通用 Java 16</td><td>1280 × 960</td><td>960 × 1280</td><td>+3 EV</td><td>通过</td></tr>
+                  <tr><td>通用 C++ 16</td><td>3200 × 2400</td><td>2400 × 3200</td><td>+3 EV</td><td>通过</td></tr>
+                  <tr><td>HDR 48，±2 EV</td><td>2560 × 1920</td><td>1920 × 2560</td><td>+4 EV</td><td>通过</td></tr>
+                  <tr><td>HDR 48，±3 EV</td><td>1536 × 1152</td><td>1152 × 1536</td><td>+5 EV</td><td>通过</td></tr>
+                  <tr><td>专用 16，15 帧配准</td><td>8192 × 6144</td><td>6144 × 8192</td><td>+3 EV</td><td>通过</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="callout"><p><strong>失败与边界：</strong>默认等亮假设不成立。直接把 rawpy 的 bright 设为 8 / 16 / 32 虽把中灰拉到约 11800，却把场景值 ≥1 的四级高光压到 65535。读取原始线性通道时先以浮点除以对应每单位码值，再做高光压缩；不重复补偿已经应用曝光提示的显影器。Lightroom 首次按时间与大小把 5 张测试卡标成可能重复，核对全部 6 个文件名后再测，不把漏导入算成解码失败。</p></div>
+          </section>
+          <section class="section" id="reproduce">
+            <div class="section-head"><h2>复现受控组</h2></div>
+            <p>在仓库根目录使用 JDK 17 及安装了 numpy、tifffile、rawpy 的 Python。目标目录必须新建或为空。以下命令只生成 6 份色卡，另有临时的全尺寸写入回归；后六张模拟器成片为独立补充观察，不随仓库分发。</p>
+            <pre><code>python3 apps/android/tools/host/check_shift_dng.py --charts build/dng-qa/charts
+mkdir -p build/dng-qa/rawtherapee
+rawtherapee-cli -q -o build/dng-qa/rawtherapee -t -b16 -c build/dng-qa/charts
+# 在独立 Lightroom Classic 编目中按上文设置导出同名 TIFF 到 build/dng-qa/lightroom
+python3 apps/android/tools/host/check_shift_dng.py \
+  --rendered build/dng-qa/lightroom --rendered build/dng-qa/rawtherapee</code></pre>
+            <details>
+              <summary>此次送入显影器的 12 个 DNG 的 SHA-256</summary>
+              <div class="details-body"><pre><code>a233d0b48638fa81220d0b73c44a243d09b69faa7b4e39ebdfea80d7bf8c0a36  linear-b3-o1.dng
+d4547ef4ae12d044ef929b6f498c4bfffa0ff8d606df814e75e0a826e053cbc9  linear-b3-o3.dng
+3b82659d4036a4153e914619ace5b9eddafacb1aa021c44171f2266ff342ece8  linear-b3-o6.dng
+8b4fe1b6acf193fd04c1ffc4046f0699346d5b1728334831a2e132a0fa71218e  linear-b3-o8.dng
+4dc8bd0e05b1d8a0c4a7a2a31a1a836baf0cb112f20a163214f9c9c5fc18bd5f  linear-b4-o1.dng
+1212c1ba26f195e576df81d49770854fa987fec4cc88c1e33951daf5f2f18844  linear-b5-o1.dng
+d7fd4229c38db391e672a898245e72658c583166091e154d4cb69aef6e5cb901  dedicated16.dng
+b70740d96be47e41ab38f64498a7775db5ad4761177e9f481b1cfd2da012dfc7  hdr3.dng
+6ed98587bf04bc1757509f4ceb2e575857b4680dd9549fdcd67ab03fb4bf2ab0  hdr48-ev2.dng
+dd97e0a292c48dd537d1869f4d129a2baa7f57599742777634669835a26b9b21  hdr48-ev3.dng
+21f91d70ea23f80d42d15fb63c8582be77ebc4c5d22110ca2ecd28f29c855e6a  java16.dng
+49b397cb1bea820c4a411da7bc4c0da645356bc6c7c45ad771f5cfe17cc57ce6  native16.dng</code></pre></div>
+            </details>
+            <p><strong>结论状态：</strong>仅适用于本次测试版本、参数和样本。修改矩阵、标度、方向、DNG 写入器或升级显影器后须复测。实拍单帧 Bayer、逐镜头色卡、动态范围和温控仍待 <a href="../../docs/compatibility.html#oem-qa">OEM 设备矩阵</a>。决策见 <a href="../../docs/adr/index.html#adr-0007">ADR-0007</a>。</p>
+          </section>
+          <nav id="doc-pager" class="pager" aria-label="相邻文档导航"></nav>
+          <footer class="doc-footer"><a href="../../docs/research/index.html#panel-snapshots">返回研究索引</a></footer>
+        </div>
+        <aside class="page-toc" aria-label="本页目录"><div class="toc-title">本页目录</div><nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav></aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

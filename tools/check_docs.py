@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate RawFrame HTML-first documentation portal integrity.
 
-Checks every HTML file under docs/ for:
+Checks HTML pages in docs/ and controlled research/experiments/ reports for:
   - HTML5 doctype, lang="zh-CN", <title>, and <meta name="description">
   - Exactly one <h1> and non-skipping heading hierarchy
   - Local href/src file existence and #fragment target validity
@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -23,7 +24,12 @@ from urllib.parse import unquote, urlsplit
 
 REPO = Path(__file__).resolve().parents[1]
 DOCS = REPO / "docs"
+EXPERIMENTS = REPO / "research" / "experiments"
 MANIFEST = DOCS / "assets" / "site-manifest.js"
+
+
+def portal_path(page: Path) -> str:
+    return Path(os.path.relpath(page, DOCS)).as_posix()
 
 
 class PageAudit(HTMLParser):
@@ -84,20 +90,21 @@ def load_manifest_paths() -> set[str] | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate docs/ HTML portal integrity")
     parser.add_argument("--strict-manifest", action="store_true",
-                        help="Require every HTML page in docs/ to be registered in site-manifest.js")
+                        help="Require each documentation and experiment page in site-manifest.js")
     args = parser.parse_args()
 
     pages = sorted(DOCS.rglob("*.html"))
     if not pages:
         print("FAIL: No HTML pages found under docs/")
         return 1
+    pages.extend(sorted(EXPERIMENTS.glob("EXP-*.html")))
 
     audits: dict[Path, PageAudit] = {}
     errors: list[str] = []
     titles: dict[str, Path] = {}
 
     for page in pages:
-        rel = page.relative_to(DOCS).as_posix()
+        rel = portal_path(page)
         raw = page.read_text(encoding="utf-8")
         if not raw.lstrip().lower().startswith("<!doctype html>"):
             errors.append(f"{rel}: missing <!doctype html>")
@@ -110,7 +117,7 @@ def main() -> int:
         if not audit.title:
             errors.append(f"{rel}: missing or empty <title>")
         elif audit.title in titles:
-            errors.append(f"{rel}: duplicate <title> {audit.title!r} (same as {titles[audit.title].relative_to(DOCS).as_posix()})")
+            errors.append(f"{rel}: duplicate <title> {audit.title!r} (same as {portal_path(titles[audit.title])})")
         else:
             titles[audit.title] = page
         if not audit.has_description:
@@ -125,7 +132,7 @@ def main() -> int:
 
     # Validate local href/src and anchors
     for page, audit in audits.items():
-        rel = page.relative_to(DOCS).as_posix()
+        rel = portal_path(page)
         for attr, url in audit.links:
             if not url or url.startswith(("http://", "https://", "mailto:", "tel:", "data:", "javascript:")):
                 continue
@@ -142,7 +149,7 @@ def main() -> int:
             if frag:
                 if target in audits:
                     if frag not in audits[target].ids:
-                        errors.append(f"{rel}: broken anchor '{url}' (id='{frag}' missing in {target.relative_to(DOCS).as_posix()})")
+                        errors.append(f"{rel}: broken anchor '{url}' (id='{frag}' missing in {portal_path(target)})")
                 elif target.is_file() and target.suffix == ".html":
                     content = target.read_text(encoding="utf-8", errors="ignore")
                     if f'id="{frag}"' not in content and f"id='{frag}'" not in content:
@@ -156,7 +163,7 @@ def main() -> int:
                 errors.append(f"site-manifest.js: registered path '{mp}' does not exist")
         if args.strict_manifest:
             for page in pages:
-                rel = page.relative_to(DOCS).as_posix()
+                rel = portal_path(page)
                 if rel not in manifest_paths:
                     errors.append(f"{rel}: page is not registered in docs/assets/site-manifest.js")
 

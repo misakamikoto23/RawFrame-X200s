@@ -8,6 +8,7 @@ import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -88,9 +89,42 @@ public final class ShiftDngTest {
             require(data.position()==0&&data.limit()==W*128*6,"caller buffer mutated");
         }
     }
+    /** Identical scene values across baselines, with asymmetric corners for orientation tests. */
+    private static void chart(File dir, int baseline, int orientation) throws IOException {
+        int width = 768, height = 512;
+        double[][] patches = {
+            {.5, .04, .04}, {.04, .5, .04}, {.04, .04, .5}, {.18, .18, .18},
+            {0, 0, 0}, {.0625, .0625, .0625}, {.25, .25, .25}, {.5, .5, .5},
+            {1, 1, 1}, {2, 2, 2}, {4, 4, 4}, {7.5, 7.5, 7.5},
+            {.04, .5, .5}, {.5, .04, .5}, {.5, .5, .04}, {.125, .125, .125}
+        };
+        String name = String.format(Locale.ROOT, "linear-b%d-o%d.dng", baseline, orientation);
+        ByteBuffer stripe = ByteBuffer.allocateDirect(width * 128 * 6).order(ByteOrder.LITTLE_ENDIAN);
+        try (ShiftDng writer = new ShiftDng(dir, name, width, height, orientation, "", 48, true,
+                TIME, 8_000_000L, 200, "RawFrame", "Synthetic", baseline)) {
+            for (int band = 0; band < 4; band++) {
+                stripe.clear();
+                for (int y = 0; y < 128; y++) {
+                    for (int x = 0; x < width; x++) {
+                        double[] patch = patches[4 * band + x / (width / 4)];
+                        for (double value : patch) stripe.putShort((short)Math.round(value * (65536 >> baseline)));
+                    }
+                }
+                stripe.flip();
+                writer.write(band * 128, 128, stripe);
+            }
+            writer.finish();
+        }
+    }
+
     public static void main(String[] args)throws Exception{
         File dir=new File(args[0]);
         require(dir.isDirectory()&&dir.list().length==0,"empty scratch folder required");
+        if (args.length == 2 && "--charts".equals(args[1])) {
+            for (int baseline = 3; baseline <= 5; baseline++) chart(dir, baseline, 1);
+            for (int orientation : new int[]{3, 6, 8}) chart(dir, 3, orientation);
+            return;
+        }
         lifecycle(dir);
         File dest=new File(dir,"tele.dng");
         try(ShiftDng writer=new ShiftDng(dir,dest.getName(),W,H,6,"3",16,true,TIME,16_666_667L,400)){

@@ -24,7 +24,7 @@
         </div>
         <div class="top-actions">
           <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
-          <span class="version-pill">ADR-0001 ~ 0006</span>
+          <span class="version-pill">ADR-0001 ~ 0007</span>
         </div>
       </header>
 
@@ -120,6 +120,18 @@
                 <p><strong>备选与代价：</strong>不把原片仅保存在匿名映射或缓存；不使用多个并行任务放大内存峰值；不在开机或后台自动拉起无界重试。Android 15 起使用 <code>mediaProcessing</code>，较早版本使用 <code>dataSync</code> 的本地文件处理用途。代价是按需重新映射和校验原片。若出现新的系统 DNG 存储布局，先用合成数据扩充读取测试，再决定是否扩大准入。</p>
               </div>
             </details>
+            <details id="adr-0007">
+              <summary>
+                <span>ADR-0007 · 保留线性高光空间，分开验收 DNG 解码和默认显影</span>
+                <span class="summary-meta"><span class="state verified">已采纳</span><span class="tag">2026-12-23</span></span>
+              </summary>
+              <div class="details-body">
+                <p><strong>问题：</strong>Linear DNG 已经应用黑白电平、白平衡、去马赛克和相机矩阵。把它当作未处理 Bayer 二次校色，或为某一软件默认亮度把曝光补偿烘焙进整数样本，都会破坏互操作。</p>
+                <p><strong>决策：</strong>继续用三通道 RGB16 LinearRaw、D65 线性 Rec.709、单位中性点、XYZ D65 → 线性 RGB 的 ColorMatrix1 和适配至 XYZ D50 的 ForwardMatrix1。像素不预旋转，Orientation 只应用一次。单位亮度分别用 8192 / 4096 / 2048 编码，BaselineExposure 写 +3 / +4 / +5 EV，绝不把监看 LUT 烘进 DNG。</p>
+                <p><strong>证据：</strong><a href="../../research/experiments/EXP-20261223-linear-dng.html">三款显影器、12 个合成输入</a>均解码；Lightroom Classic 15.3 的同景中灰接近等亮，RawTherapee 5.10 中性导出及指定的 rawpy 线性流程不等亮。对线性读数按标度归一；对已渲染结果不固定叠加补偿，须先看灰卡与高光。</p>
+                <p><strong>复评：</strong>矩阵、编码、方向或软件版本变更时重新导出色卡。结构通过不能替代每个 OEM 镜头的 Bayer 原片和实拍色卡。若部分软件打不开，保留原片与失败条件，先定位标记、读取器或处理配置，再决定是否改写入器。</p>
+              </div>
+            </details>
           </section>
 
           <section class="section" id="adr-next">
@@ -128,7 +140,6 @@
               <p>以下决策将在对应里程碑启动前正式成文。</p>
             </div>
             <ul class="list-compact">
-              <li><strong>ADR-0007（Phase 1）：</strong>Linear DNG 色彩矩阵（CCM / BaselineExposure / Orientation）与主流 RAW 显影器互操作基准。</li>
               <li><strong>ADR-0008（Phase 2）：</strong>iOS Bayer RAW POC 的实机通过门槛与离线桌面融合降级策略。</li>
             </ul>
           </section>

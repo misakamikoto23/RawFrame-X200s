@@ -1,9 +1,14 @@
-"""Generate only synthetic samples. Requires Python 3, numpy, tifffile,
-rawpy and JDK 17. Run python -B tools/host/check_shift_dng.py in rawcine.
-Temporary classes and DNGs stay in work/rawcine_build and are removed on exit.
+"""Exercise the production Linear DNG writer with generated samples.
+
+Run from the repository root. Requires JDK 17, numpy, tifffile and rawpy.
+Only --charts keeps fixtures for external applications; --rendered reads
+matching 16-bit TIFF exports without changing the input or output files.
 """
+import argparse
+import hashlib
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -98,22 +103,94 @@ def verify(path, large):
           f'identical in tifffile and LibRaw {rawpy.libraw_version}')
 
 
+CHARTS = [(3, 1), (3, 3), (3, 6), (3, 8), (4, 1), (5, 1)]
+ROTATIONS = {1: 0, 3: 2, 6: 1, 8: -1}
+
+
+def chart_name(baseline, orientation):
+    return f"linear-b{baseline}-o{orientation}"
+
+
+def patches(image, orientation):
+    # Undo EXIF rotation to check both the actual corners and the rendered dimensions.
+    upright = np.rot90(image, k=ROTATIONS[orientation])
+    check(upright.shape == (512, 768, 3) and upright.dtype == np.uint16, "expected full-size RGB16")
+    colors = upright[64::128, 96::192].astype(np.int32)
+    for index in range(3):
+        primary = colors[0, index]
+        check(np.argmax(primary) == index and primary[index] > 1.2 * np.max(np.delete(primary, index)),
+              f"wrong orientation or primary channel {index}")
+    ramp = colors[1:3, :, 1].ravel()
+    check(np.all(np.diff(ramp[:4]) > 0) and np.all(np.diff(ramp) >= 0), "non-monotonic neutral ramp")
+    check(np.max(np.ptp(colors[1:3], axis=2)) < 65535 * .01, "neutral ramp channel spread exceeds 1%")
+    return colors
+
+
+def verify_charts(folder, rendered):
+    print(f"rawpy {rawpy.__version__}, LibRaw {rawpy.libraw_version}; RGB16, no auto-bright or maximum adjustment")
+    references = {}
+    for baseline, orientation in CHARTS:
+        name = chart_name(baseline, orientation)
+        path = folder / (name + ".dng")
+        print(name, hashlib.sha256(path.read_bytes()).hexdigest())
+        with tifffile.TiffFile(path) as tif:
+            page = tif.pages[0]
+            check(page.tags[50730].value == (baseline, 1) and page.tags[274].value == orientation,
+                  "DNG baseline or orientation mismatch")
+            check(page.photometric == 34892 and page.shape == (512, 768, 3), "expected LinearRaw")
+            codes = page.asarray()
+        with rawpy.imread(str(path)) as raw:
+            check(np.array_equal(raw.raw_image[:, :, :3], codes), "LibRaw changed RGB16 samples")
+            image = raw.postprocess(gamma=(1, 1), no_auto_bright=True, adjust_maximum_thr=0,
+                                    use_camera_wb=True, output_bps=16, output_color=rawpy.ColorSpace.sRGB)
+            colors = patches(image, orientation)
+            print("  rawpy linear gray:", colors[0, 3].tolist())
+            # Exposure-neutral check is on the stored codes, not a vendor's chosen tone curve.
+            np.testing.assert_allclose(codes[64, 672] * (1.0 / (65536 >> baseline)), .18, atol=.00025)
+        for directory in rendered:
+            files = [p for p in directory.iterdir()
+                     if p.stem == name and p.suffix.lower() in (".tif", ".tiff")]
+            check(len(files) == 1, f"need one {name} TIFF in {directory.name}")
+            colors = patches(tifffile.imread(files[0]), orientation)
+            print(f"  {directory.name} gray: {colors[0, 3].tolist()}, ramp: {colors[1:3, :, 1].ravel().tolist()}")
+            if baseline == 3:
+                if orientation == 1:
+                    references[directory] = colors
+                else:
+                    np.testing.assert_allclose(colors, references[directory], atol=256,
+                                               err_msg="patches differ after undoing orientation")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--charts", type=Path, help="keep six synthetic DNGs in a new or empty folder")
+    parser.add_argument("--rendered", type=Path, action="append", default=[],
+                        help="check a directory of matching TIFF exports; repeat for each renderer")
+    args = parser.parse_args()
     scratch = REPO / 'build' / 'android' / 'shift-dng'
     scratch.mkdir(parents=True, exist_ok=True)
     legacy_jdk = REPO / 'work' / 'sdk' / 'jdk' / 'jdk-17.0.21.1+2'
     default_jdk = legacy_jdk if legacy_jdk.exists() else REPO / '.local' / 'sdk' / 'jdk' / 'jdk-17.0.21.1+2'
+    if not default_jdk.is_dir() and shutil.which("javac"):
+        default_jdk = Path(shutil.which("javac")).resolve().parents[1]
     jdk = Path(os.environ.get('JAVA_HOME') or default_jdk)
     suffix = '.exe' if os.name == 'nt' else ''
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         output = Path(tmp) / 'out'
         output.mkdir()
+        charts = args.charts or Path(tmp) / "charts"
+        charts.mkdir(exist_ok=True, parents=True)
+        if any(charts.iterdir()):
+            parser.error("--charts must be new or empty; existing files are never replaced")
         subprocess.run([jdk/'bin'/('javac'+suffix), '--release', '8', '-encoding', 'UTF-8', '-d', tmp,
                         ROOT/'src/lab/x200s/raw/ShiftDng.java', ROOT/'tools/ShiftDngTest.java'], check=True)
         subprocess.run([jdk/'bin'/('java'+suffix), '-Xmx48m', '-XX:MaxDirectMemorySize=24m',
                         '-cp', tmp, 'lab.x200s.raw.ShiftDngTest', output], check=True)
         verify(output / 'main.dng', False)
         verify(output / 'tele.dng', True)
+        subprocess.run([jdk/'bin'/('java'+suffix), '-Duser.timezone=UTC', '-cp', tmp,
+                        'lab.x200s.raw.ShiftDngTest', charts, '--charts'], check=True)
+        verify_charts(charts, args.rendered)
 
 
 if __name__ == '__main__':

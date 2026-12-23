@@ -84,7 +84,7 @@ window.RAWFRAME_DOCS = {
           path: "adr/index.html",
           title: "架构决策记录（ADR）",
           kicker: "Decisions",
-          summary: "记录长期维护决策的背景、备选方案、代价与复评触发条件（ADR-0001 ~ 0006）。",
+          summary: "记录长期维护决策的背景、备选方案、代价与复评触发条件（ADR-0001 ~ 0007）。",
           keywords: "ADR 决策 HTML C ABI ProRAW Bayer 归档 架构"
         }
       ]
@@ -108,6 +108,14 @@ window.RAWFRAME_DOCS = {
           kicker: "Research & Archive",
           summary: "Google 手持多帧超分论文、一手平台文档、冻结评估快照与 48 份历史实验/指南完整索引。",
           keywords: "论文 Google MFSR 资料 Apple Android 历史 归档 legacy work outputs 快照"
+        },
+        {
+          id: "exp-linear-dng",
+          path: "../research/experiments/EXP-20261223-linear-dng.html",
+          title: "Linear DNG 显影实验",
+          kicker: "T1.4 · Host Interoperability",
+          summary: "12 份合成输入的三端解码、方向、中性灰与曝光标度差异，不是实机证据。",
+          keywords: "Lightroom Classic RawTherapee rawpy LibRaw BaselineExposure 色卡 EXIF 互操作"
         },
         {
           id: "governance",
@@ -142,6 +150,7 @@ window.RAWFRAME_DOCS = {
     { page: "product-ux.html", anchor: "finder-guides", title: "通用取景辅助与预览曝光", keywords: "T1.2 FinderHud PixelCopy 九宫格 水平仪 直方图 斑马纹" },
     { page: "product-ux.html", anchor: "feature-ideas", title: "功能改进与新功能构想（P0 / P1 / P2）", keywords: "拍摄预设 实时预算 质量对比 A/B 队列 后台合成 ProRAW" },
     { page: "compatibility.html", anchor: "matrix", title: "可筛选设备与能力矩阵", keywords: "Android iOS 筛选 状态 X200s Ace2 Xperia" },
+    { page: "compatibility.html", anchor: "oem-qa", title: "逐镜头实测与显影器门控", keywords: "T1.4 OEM vivo OnePlus Ace 2 Sony Pixel Samsung DNG UNKNOWN" },
     { page: "compatibility.html", anchor: "gates", title: "iOS Bayer vs ProRAW 与 Android API 36/37 门槛", keywords: "ProRAW Bayer API36 API37 竖屏 折叠屏" },
     { page: "architecture.html", anchor: "dataflow", title: "跨平台数据流与模块边界", keywords: "Camera2 AVFoundation Frame Contract C ABI Publisher" },
     { page: "architecture.html", anchor: "repo-map", title: "重构后仓库目录全景", keywords: "apps core schemas tools docs research archive" },
@@ -159,6 +168,7 @@ window.RAWFRAME_DOCS = {
     { page: "adr/index.html", anchor: "adr-0004", title: "ADR-0004：仓库分层重构与历史原型只读冻结", keywords: "apps core archive git mv" },
     { page: "adr/index.html", anchor: "adr-0005", title: "ADR-0005：Android 构建迁移与外置签名", keywords: "Gradle AGP NDK CMake PKCS12 build.py T0.3" },
     { page: "adr/index.html", anchor: "adr-0006", title: "ADR-0006：原片与串行后台融合队列", keywords: "T1.3 重试 温控 恢复 内存 Foreground Service 原片" },
+    { page: "adr/index.html", anchor: "adr-0007", title: "ADR-0007：Linear DNG 基准曝光与显影互操作", keywords: "T1.4 CCM Orientation BaselineExposure" },
     { page: "roadmap.html", anchor: "tracks", title: "双轨并行计划（工程基线 + 产品体验）", keywords: "Phase 0 1 2 3 Gradle CI UX iOS" },
     { page: "roadmap.html", anchor: "milestones", title: "详细分阶段任务清单与验收门控", keywords: "验收 出口条件 依赖 优先级" },
     { page: "research/index.html", anchor: "tab-papers", title: "学术论文、平台官方与竞品来源", keywords: "Google Handheld MFSR Apple Android" },

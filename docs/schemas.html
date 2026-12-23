@@ -178,7 +178,7 @@ python3 tools/check_android_apk.py --portable-only build/android/RawFrame-portab
                 <h3>同场景画质对照与 DNG 互操作</h3>
                 <ol class="list-compact">
                   <li><strong>标准场景组</strong>：覆盖斜边分辨率卡 / 印刷细字、窗边大光比静物、低光暗部与含局部运动主体（树叶/行人）四类场景，记录 <code>shiftAccepted</code>、<code>shiftSupportPercent</code>、融合耗时与鬼影。</li>
-                  <li><strong>第三方显影核验</strong>：将输出 Linear DNG 与单帧 DNG 在 Lightroom / RawTherapee / Darktable / rawpy 中打开，核对方向、白平衡、BaselineExposure 与色彩无明显偏色。</li>
+                  <li><strong>第三方显影核验</strong>：将输出 Linear DNG 与单帧 DNG 在 Lightroom / RawTherapee / Darktable / rawpy 中打开，核对方向、白平衡、BaselineExposure 与色彩无明显偏色。基线参见<a href="../research/experiments/EXP-20261223-linear-dng.html#reproduce">三端色卡重现命令</a>；该项需专用依赖，不是 CI 的常规主机测试。</li>
                 </ol>
               </article>
             </div>

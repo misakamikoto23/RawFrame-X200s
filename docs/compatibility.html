@@ -150,6 +150,29 @@
             <p class="empty-state" data-filter-empty="compat">当前筛选条件下没有匹配的设备记录。</p>
           </section>
 
+          <section class="section" id="oem-qa">
+            <div class="section-head">
+              <h2>T1.4 · 逐镜头真机复测与显影门控</h2>
+              <p>截至 2026-12-23，本轮仅有 Android 模拟器，没有新增真机记录。下表是待测任务，不与旧版 X200s 的历史实测合并。</p>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <caption>当前构建的 OEM 复测范围；未取得设备报告前不推断物理 ID、格式或帧率</caption>
+                <thead><tr><th scope="col">目标</th><th scope="col">采集路径与镜头</th><th scope="col">本轮证据</th><th scope="col">待核对的关键项</th></tr></thead>
+                <tbody>
+                  <tr><td>vivo X200s</td><td>专用 · 1× 主摄</td><td>UNKNOWN · 待复测</td><td>16 / 48 张续拍、温控、Linear DNG 方向与中性灰</td></tr>
+                  <tr><td>vivo X200s</td><td>专用 · 3× 长焦</td><td>UNKNOWN · 待复测</td><td>物理结果配对、长焦位移、±1/2/3 EV 与丢帧</td></tr>
+                  <tr><td>vivo X200s</td><td>通用 · 每个公开逻辑与物理通道</td><td>UNKNOWN</td><td>不沿用专用路径结论，单独核验尺寸与多窗口方向</td></tr>
+                  <tr><td>OnePlus Ace 2</td><td>通用 · 待按能力报告逐镜头展开</td><td>UNKNOWN</td><td>可读 Bayer、黑白电平、RAW10/12 行距与自动队列</td></tr>
+                  <tr><td>Sony Xperia 5 III</td><td>通用 · 待按能力报告逐镜头展开</td><td>UNKNOWN</td><td>多焦段、逐帧曝光、持续请求和 RAW 颜色参数</td></tr>
+                  <tr><td>Pixel / Samsung 基线</td><td>1–2 台 · 机型及通道待确认</td><td>UNKNOWN</td><td>对照系统版本、RAW 处理、断流、温升与后台限制</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p><strong>执行顺序：</strong>从设备检测导出脱敏报告，按相机与物理通道逐行记录声明 → 开流 → 单帧 → 16 / 48 张及异常恢复 → 三端解码。每个阶段写入<a href="#record-fields">实测字段</a>，保留不可用原因。未宣称支持的通道不强开；测试协议见<a href="schemas.html#device-protocol">数据契约与验证</a>。</p>
+            <p><strong>独立的软件证据：</strong>Lightroom Classic 15.3、RawTherapee 5.10、rawpy 0.28.0 分别读出 12/12 份合成 Linear DNG。四种方向与中性灰检查通过，但三档 BaselineExposure 的响应并不一致。<a href="../research/experiments/EXP-20261223-linear-dng.html#results">实验结果</a>不证明任何 OEM 镜头颜色正确，也不替代单帧 Bayer 互操作测试。</p>
+          </section>
+
           <section class="section" id="gates">
             <div class="section-head">
               <h2>关键平台准入与合规边界</h2>
