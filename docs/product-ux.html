@@ -36,7 +36,7 @@
             <p class="lede">基于公开竞品能力对照与 <code>apps/android</code> 1.18.0 界面源码的逐屏审计，梳理用户从“首次打开 → 选模式拍摄 → 等待融合 → 回看校验 → 导出清理”全链路中的摩擦点，提出可落地的改进与差异化构想。</p>
             <div class="doc-meta">
               <span class="status-pill live">活产品设计稿</span>
-              <span class="tag">源码审计：Start / Portable / Main / History / Playback</span>
+              <span class="tag">审计：启动、通用、专用、历史与回放</span>
               <span class="tag">定性竞品比较（非同场景跑分）</span>
             </div>
           </header>
@@ -137,6 +137,7 @@
               <article class="card span-6">
                 <div class="card-kicker">T1.5 · 拍摄引导</div>
                 <h3 id="scene-guides">场景预设、预算与手持提示</h3>
+                <p>开发版界面：<a href="assets/screenshots/lenses.png">设备检测</a> → <a href="assets/screenshots/scenes.png">选择场景</a> → <a href="assets/screenshots/handheld.png">手持连拍</a> → <a href="assets/screenshots/history.png">历史详情</a>。截图来自 Android 17 模拟器，历史结果来自另一组合成输入。</p>
                 <p class="subtle">首次试拍：通用取景 → 场景 → 手持细节，选有纹理的静物，按一次快门。保持构图，自然握持，不要刻意摇晃。环形进度代表已保存原片，不代表配准成功。合成未通过时取景页给出重拍建议，历史页保留具体原因。</p>
                 <p>其余预设为大光比静物（HDR 48 张、±1 EV 起步）、快速单拍（当前镜头的连拍优先 RAW）和电影灰片（RF-Log、无声）。预设不自动拍照，不改变所选镜头。灰色选项说明限制；仍可手调格式、EV、包围范围与队列速度。</p>
                 <p>快门旁的“理论采集”依据镜头声明与测光，不含实际写盘、排队或融合，未知时明确标出；有同配置的历史计时后改为“上次采集”。预留空间包含安全余量，不是成片体积。完整定张数 RAW 的历史详情分列原片采集、后台排队和处理时间。自动、高速、兼容是请求设置，实际队列深度可能更小。</p>

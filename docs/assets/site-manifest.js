@@ -173,6 +173,7 @@ window.RAWFRAME_DOCS = {
     { page: "adr/index.html", anchor: "adr-0007", title: "ADR-0007：Linear DNG 基准曝光与显影互操作", keywords: "T1.4 CCM Orientation BaselineExposure" },
     { page: "roadmap.html", anchor: "tracks", title: "双轨并行计划（工程基线 + 产品体验）", keywords: "Phase 0 1 2 3 Gradle CI UX iOS" },
     { page: "roadmap.html", anchor: "milestones", title: "详细分阶段任务清单与验收门控", keywords: "验收 出口条件 依赖 优先级" },
+    { page: "roadmap.html", anchor: "phase1-next", title: "下一步：Android 真机复测与首次试拍", keywords: "Phase 1 T1.4 T1.5 逐镜头 OEM 30 秒 首次用户 显影 续拍 中断恢复" },
     { page: "research/index.html", anchor: "tab-papers", title: "学术论文、平台官方与竞品来源", keywords: "Google Handheld MFSR Apple Android" },
     { page: "../research/experiments/EXP-20261223-linear-dng.html", anchor: "method", title: "Linear DNG 合成色卡与解码判据", keywords: "T1.4 三端 显影器 方法 方向 颜色" },
     { page: "../research/experiments/EXP-20261223-linear-dng.html", anchor: "results", title: "三端显影结果与中灰亮度差异", keywords: "T1.4 Lightroom RawTherapee rawpy BaselineExposure 18% 灰阶 线性标度" },
