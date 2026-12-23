@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11251f">
+  <meta name="description" content="原帧 RAW 学术论文、Apple/Android 官方平台文档、冻结评估快照及历史原型与旧版指南完整归档索引。">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <title>研究资料与历史归档 · 原帧 RAW 工程文档</title>
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script defer src="../assets/site-manifest.js"></script>
+  <script defer src="../assets/docs.js"></script>
+</head>
+<body data-doc-id="research" data-doc-root="..">
+  <a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+  <div class="site-shell">
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航栏"><a class="brand" href="../index.html">返回文档总览</a></aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+          <nav class="breadcrumb" aria-label="面包屑导航"><ol><li><a href="../index.html">工程文档</a></li><li><a href="index.html" aria-current="page">研究资料与历史归档</a></li></ol></nav>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
+          <span class="version-pill">Research &amp; Archive</span>
+        </div>
+      </header>
+
+      <div class="page-layout">
+        <div class="content">
+          <header class="page-heading">
+            <p class="eyebrow">Research Sources, Snapshots &amp; Frozen Archive</p>
+            <h1 id="main-content" tabindex="-1">研究资料与历史归档中心</h1>
+            <p class="lede">将“一手学术与平台参考资料”、“时点冻结评估快照”与“重构冻结的旧版实验/指南”分区管理。历史材料只读归档、永不悄悄覆盖，确保每个结论都可回溯原始版本与证据等级。</p>
+            <div class="doc-meta">
+              <span class="status-pill live">已收编 10+ 一手来源与完整历史索引</span>
+              <span class="tag">新实验目录：research/experiments/</span>
+            </div>
+          </header>
+
+          <section class="section" id="research-tabs">
+            <div class="section-head">
+              <h2>资料分区浏览</h2>
+              <p>使用下方标签页切换学术/官方来源、历史快照与冻结归档检索。</p>
+            </div>
+
+            <div class="tabs" data-tabs>
+              <div class="tablist" role="tablist" aria-label="研究与归档分区">
+                <button type="button" class="tab-btn" role="tab" id="tab-papers" aria-selected="true">学术论文与一手平台资料</button>
+                <button type="button" class="tab-btn" role="tab" id="tab-snapshots" aria-selected="false">冻结快照与新实验规范</button>
+                <button type="button" class="tab-btn" role="tab" id="tab-archive" aria-selected="false">历史原型与旧指南归档索引</button>
+              </div>
+
+              <!-- Tab 1: Papers & Official Docs -->
+              <div role="tabpanel" aria-labelledby="tab-papers" id="panel-papers">
+                <div class="tab-panel-inner">
+                  <h3>核心算法参考论文</h3>
+                  <article class="card" style="margin-block-end:16px">
+                    <div class="card-kicker">Computational Photography · Google Research · 2019</div>
+                    <h4><a href="https://research.google/pubs/handheld-multi-frame-super-resolution/">Handheld Multi-Frame Super-Resolution</a></h4>
+                    <p>阐述利用手持自然微位移带来的多帧 Bayer/CFA 子像素采样，在 RAW 域直接配准并融合高分辨率 RGB 的方法。</p>
+                    <p class="subtle"><strong>证据边界：</strong>该论文是原帧 RAW <code>core/</code> 配准与融合路线的学术灵感来源，不代表本项目逐行复现论文代码或已达到 Pixel OEM 的生产画质。项目自身质量须以主机合成基准与真机实拍数据为准。</p>
+                  </article>
+
+                  <h3>平台与分发一手官方文档</h3>
+                  <div class="source-list" style="margin-block-end:16px">
+                    <article class="source-item">
+                      <div class="source-kind">Apple · Capture</div>
+                      <div><a href="https://developer.apple.com/documentation/avfoundation/avcapturephotooutput">AVCapturePhotoOutput</a><p>查询运行时可用 Bayer RAW pixel format 与 Apple ProRAW 类型；须在会话配置视频源后探测。</p></div>
+                    </article>
+                    <article class="source-item">
+                      <div class="source-kind">Apple · ProRAW</div>
+                      <div><a href="https://developer.apple.com/documentation/avfoundation/capturing-photos-in-raw-and-apple-proraw-formats">Capturing photos in RAW and Apple ProRAW formats</a><p>区分未处理 Bayer RAW 与 Apple ProRAW 计算摄影输出，是 ADR-0003 的核心一手依据。</p></div>
+                    </article>
+                    <article class="source-item">
+                      <div class="source-kind">Apple · MultiCam</div>
+                      <div><a href="https://developer.apple.com/documentation/avfoundation/avcapturemulticamsession">AVCaptureMultiCamSession</a><p>多摄支持与硬件/系统压力成本约束；多摄资格独立于单摄 RAW。</p></div>
+                    </article>
+                    <article class="source-item">
+                      <div class="source-kind">Android · Camera2</div>
+                      <div><a href="https://developer.android.com/reference/android/hardware/camera2/CameraCharacteristics">CameraCharacteristics</a> · <a href="https://developer.android.com/reference/android/hardware/camera2/CameraMetadata">CameraMetadata</a><p>RAW、MANUAL_SENSOR 及流配置表声明；仍需真实会话开流与拍片核验。</p></div>
+                    </article>
+                    <article class="source-item">
+                      <div class="source-kind">Android · Build</div>
+                      <div><a href="https://developer.android.com/build/releases/agp-9-2-0-release-notes">AGP 9.2 兼容表</a> · <a href="https://developer.android.com/about/versions/17/setup-sdk">Android 17 SDK</a> · <a href="https://developer.android.com/guide/practices/page-sizes">16 KiB 页</a> · <a href="https://docs.gradle.org/9.4.1/userguide/gradle_wrapper.html">Wrapper 校验</a><p>据此锁定 <a href="../adr/index.html#adr-0005">ADR-0005</a> 的 Gradle/JDK/NDK 组合；ELF 段和 APK 中未压缩库的 ZIP 对齐分别验证，不能互相替代。</p></div>
+                    </article>
+                    <article class="source-item">
+                      <div class="source-kind">Android · Policy</div>
+                      <div><a href="https://support.google.com/googleplay/android-developer/answer/11926878">Google Play Target API</a> · <a href="https://developer.android.com/about/versions/17/behavior-changes-17">Android 17 大屏行为</a> · <a href="https://developer.android.com/media/camera/camera2/camera-preview">Camera2 取景变换</a> · <a href="https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture">预测性返回</a><p>API 37 下按窗口适配，不以方向锁兜底；显示旋转不一定改变窗口尺寸。商店提交政策与系统行为分开复核。</p></div>
+                    </article>
+                  </div>
+
+                  <h3>竞品公开产品资料</h3>
+                  <div class="source-list">
+                    <article class="source-item">
+                      <div class="source-kind">RAW Photo/Video</div>
+                      <div><a href="https://www.motioncamapp.com/ios">MotionCam iOS</a> · <a href="https://apps.apple.com/us/app/motioncam-pro-raw-capture/id6776989370">App Store</a><p>RAW photo/video、DirectLog 与专业监看；详细对比见 <a href="../product-ux.html">竞品分析与体验设计</a>。</p></div>
+                    </article>
+                    <article class="source-item">
+                      <div class="source-kind">iOS Camera UX</div>
+                      <div><a href="https://halide.cam/">Halide</a><p>单手交互、Process Zero 极简自然处理与 RAW 体验标杆。</p></div>
+                    </article>
+                    <article class="source-item">
+                      <div class="source-kind">HDR &amp; DNG</div>
+                      <div><a href="https://helpx.adobe.com/lightroom/mobile/add-and-capture-photos/capture-photos/capture-hdr-photos.html">Lightroom Mobile HDR capture</a><p>多曝光对齐去鬼影与 32-bit HDR DNG 互操作生态参考。</p></div>
+                    </article>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tab 2: Snapshots & New Experiments -->
+              <div role="tabpanel" aria-labelledby="tab-snapshots" id="panel-snapshots" hidden="until-found">
+                <div class="tab-panel-inner">
+                  <h3>历史评估快照（只读留存）</h3>
+                  <div class="card-grid" style="margin-block-end:16px">
+                    <article class="card span-12">
+                      <div class="card-kicker">Frozen Baseline · 2026-12-22 · Commit ab204da</div>
+                      <h4><a href="../reports/project-assessment.html">原帧 RAW 项目分析与长期维护规划（Codex 基线评估快照）</a></h4>
+                      <p>记录了目录重构前基于 <code>ab204da</code> / 1.18.0 的静态代码盘点、iOS/Android 兼容性评估、目录规划与初代文档方案。本报告已冻结为历史基线；所有持续更新的活内容已拆分至四支柱专题页。</p>
+                    </article>
+                  </div>
+
+                  <h3>后续受控实验记录规范（<code>research/experiments/</code>）</h3>
+                  <div class="callout info">
+                    <p>从 2026-12-22 起，所有新的算法对照、设备连拍基准、鬼影/MTF50 评测与 iOS 探针实验不再散落到根目录或临时脚本，统一以 <code>research/experiments/EXP-YYYYMMDD-&lt;slug&gt;.html</code> 归档，并包含：<strong>实验假设、设备 SKU/Build、App/Core/Schema 版本、输入哈希与参数、复现命令、完整正负案例结果与结论有效期</strong>。</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tab 3: Frozen Legacy Archive Index -->
+              <div role="tabpanel" aria-labelledby="tab-archive" id="panel-archive" hidden="until-found">
+                <div class="tab-panel-inner">
+                  <div class="callout frozen" style="margin-block-end:14px">
+                    <p><strong>只读归档声明：</strong>以下项目与文档均在 2026-12-22 目录重构中通过 <code>git mv</code> 移入 <code>archive/</code> 冻结保存，保留完整 Git 历史。旧版 Markdown 使用指南仅反映当时版本与设备范围，不代表当前 1.18.0 或未来版本行为。</p>
+                  </div>
+
+                  <div class="filter-bar" data-filter-group="archive">
+                    <label for="archive-kind">归档类型</label>
+                    <select id="archive-kind" data-filter-key="kind">
+                      <option value="all">全部归档</option>
+                      <option value="work">历史原型（archive/legacy-work）</option>
+                      <option value="guide">历史版本指南（archive/legacy-outputs）</option>
+                      <option value="report">X200s 专题实测（archive/legacy-outputs）</option>
+                    </select>
+                    <label for="archive-search">筛选</label>
+                    <input id="archive-search" type="search" data-filter-text placeholder="搜索版本号、原型名或主题…">
+                    <span class="filter-count" data-filter-count></span>
+                  </div>
+
+                  <div class="table-wrap">
+                    <table>
+                      <caption>冻结归档清单（archive/legacy-work 与 archive/legacy-outputs）</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">归档路径</th>
+                          <th scope="col">类别</th>
+                          <th scope="col">历史内容与适用边界</th>
+                          <th scope="col">状态</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr data-filter-item="archive" data-kind="work"><td><code>archive/legacy-work/raw/</code>、<code>rawnext/</code></td><td>早期应用</td><td>早期 RAW 录制与存储演进原型（主应用现位于 <code>apps/android/</code>）。</td><td><span class="state frozen">已冻结</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="work"><td><code>archive/legacy-work/probe/</code>、<code>x200-pro/</code></td><td>能力探针</td><td>Camera2 能力检测原型与 C++ HDR 核心早期原型。</td><td><span class="state frozen">已冻结</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="work"><td><code>archive/legacy-work/duet/</code>、<code>duet2/</code>、<code>ev/</code></td><td>双摄/曝光</td><td>X200s 双摄录像、机内融合与独立曝光控制实验。</td><td><span class="state frozen">已冻结</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="work"><td><code>archive/legacy-work/log/</code>、<code>slog/</code></td><td>Log 编码</td><td>早期 Log / S-Log 曲线与硬件编码校验工程。</td><td><span class="state frozen">已冻结</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="work"><td><code>archive/legacy-work/align_qa/</code>、<code>sof3test/</code>、<code>verifytest/</code></td><td>算法/校验</td><td>双摄对齐 QA、SOF3 无损编码桥接与离线文件校验实验。</td><td><span class="state frozen">已冻结</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="work"><td><code>archive/legacy-work/*.py</code>、<code>compare.ff</code></td><td>分析脚本</td><td>15 个历史数据读取/打包/OEM 报告脚本（部分依赖本机未归档素材）。</td><td><span class="state frozen">已冻结</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="guide"><td><code>archive/legacy-outputs/原帧RAW-1.14.0~1.18.0通用相机使用指南.md</code></td><td>通用指南</td><td>通用 Camera2 模式各迭代使用说明（1.18.0 现行说明亦保留在 <code>apps/android/COMPATIBILITY.md</code>）。</td><td><span class="state frozen">历史留存</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="guide"><td><code>archive/legacy-outputs/原帧RAW-1.17.0-超分算法对照.md</code></td><td>算法对照</td><td>1.17.0 超分失败样本分析（用于对照 1.18.0 C++ 改进，不代表当前全设备实测）。</td><td><span class="state frozen">历史留存</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="guide"><td><code>archive/legacy-outputs/原帧RAW-1.9.0~1.13.0*.md</code></td><td>摇摇乐/历史</td><td>X200s 摇摇乐超分、高光修复、慢快门、历史管理与一键清理阶段指南（6 份）。</td><td><span class="state frozen">历史留存</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="guide"><td><code>archive/legacy-outputs/原帧RAW-1.2~1.8.0使用说明.md</code></td><td>早期版本</td><td>X200s 4K Log、CinemaDNG、灰卡标定与 LUT 导出历史说明（8 份）。</td><td><span class="state frozen">历史留存</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="report"><td><code>archive/legacy-outputs/X200s-*.md</code>（10 份）</td><td>X200s 实测</td><td>4K60 分析、Log 双路线、OIS 边界、原厂接口、双摄融合、独立曝光等阶段报告。</td><td><span class="state frozen">限定旧固件</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="report"><td><code>archive/legacy-outputs/RawFrame-4K30-report.html</code> &amp; <code>1.5.1-Export-Test.json</code></td><td>长录/导出</td><td>1.2 长录交互图表与 1.5.1 合成素材导出校验 JSON。</td><td><span class="state frozen">限定旧版本</span></td></tr>
+                        <tr data-filter-item="archive" data-kind="report"><td><code>archive/legacy-outputs/双镜录像-*.md</code>（3 份）</td><td>双摄记录</td><td>双镜录像 1.1.2 使用说明、拍摄导出与首条融合记录。</td><td><span class="state frozen">历史留存</span></td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <p class="empty-state" data-filter-empty="archive">没有匹配的归档条目。</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <nav id="doc-pager" class="pager" aria-label="相邻文档导航"></nav>
+          <footer class="doc-footer">
+            <span>历史归档永不静默删除；新增实验统一放 <code>research/experiments/</code></span>
+            <span><a href="../governance.html">下一步：文档规范与模板 →</a></span>
+          </footer>
+        </div>
+
+        <aside class="page-toc" aria-label="本页目录">
+          <div class="toc-title">本页目录</div>
+          <nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11251f">
+  <meta name="description" content="原帧 RAW 工程文档总览：当前基线状态、验证看板、四大知识支柱导航与平台证据基线。">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>项目总览 · 原帧 RAW 工程文档</title>
+  <link rel="stylesheet" href="assets/docs.css">
+  <script defer src="assets/site-manifest.js"></script>
+  <script defer src="assets/docs.js"></script>
+</head>
+<body data-doc-id="index" data-doc-root=".">
+  <a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+  <div class="site-shell">
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航栏">
+      <a class="brand" href="index.html"><span class="brand-mark">RF</span><span><span class="brand-name">RAWFRAME</span><span class="brand-subtitle">ENGINEERING DOCS</span></span></a>
+      <nav aria-label="基础导航"><ul class="nav-list"><li><a class="nav-link" aria-current="page" href="index.html">项目总览</a></li></ul></nav>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+          <nav class="breadcrumb" aria-label="面包屑导航">
+            <ol><li><a href="index.html" aria-current="page">工程文档 · 总览</a></li></ol>
+          </nav>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索 <kbd style="border-color:var(--line);background:var(--paper);color:var(--muted)">/</kbd></button>
+          <span class="version-pill">App 1.18.0 · Core 1.0.0</span>
+        </div>
+      </header>
+
+      <div class="page-layout">
+        <div class="content">
+          <header class="page-heading">
+            <p class="eyebrow">Engineering Documentation Hub · Single Source of Truth</p>
+            <h1 id="main-content" tabindex="-1">原帧 RAW 工程文档</h1>
+            <p class="lede">以“单一真相源、随项目推进持续演进、零构建离线可读”为原则重组的文档门户。所有专题互不重叠，历史快照与冻结归档单独隔离，确保维护者随时清楚当前事实、设计依据与下一步计划。</p>
+            <div class="doc-meta">
+              <span class="status-pill live">文档体系 v2.0</span>
+              <span class="tag">更新日期：2026-12-23</span>
+              <span class="tag">基线：Android 1.18.0 + Shared Core 1.0.0</span>
+            </div>
+          </header>
+
+          <section class="hero-band" aria-label="项目核心摘要">
+            <div>
+              <p class="eyebrow" style="color:#b7ed83">Core Mission</p>
+              <h2>保留原生 RAW，用可验证的多帧计算说话。</h2>
+              <p>原帧 RAW 围绕 Bayer RAW 采集、手持多帧超分（MFSR）、包围曝光 HDR、Log/HLG 录像与本地无损工作流演进。当前已完成目录分层重构与 C++ 核心 C ABI 抽离，为 Android 泛设备稳定化与 iOS 技术验证奠定基础。</p>
+              <div class="hero-actions">
+                <a class="btn-hero" href="roadmap.html">查看后续详细工作计划 →</a>
+                <a class="btn-hero ghost" href="product-ux.html">竞品分析与 UX 改进</a>
+                <a class="btn-hero ghost" href="architecture.html">新目录与 C ABI 架构</a>
+              </div>
+            </div>
+            <div class="hero-facts">
+              <div class="hero-fact"><strong>Android 1.18.0</strong><span>主产品线（apps/android）</span></div>
+              <div class="hero-fact"><strong>C ABI 1.0.0</strong><span>跨端算法核心（core/）</span></div>
+              <div class="hero-fact"><strong>16+ 主机测试</strong><span>CMake/C++/Java/Schema 通过</span></div>
+              <div class="hero-fact"><strong>iOS Phase 2</strong><span>尚无实现 · 需先做 Bayer 探针</span></div>
+            </div>
+          </section>
+
+          <section class="section" id="health">
+            <div class="section-head">
+              <h2>工程健康度与验证看板</h2>
+              <p>所有状态均区分“主机合成验证 / 真实设备验证 / 尚未实现”。</p>
+            </div>
+            <div class="card-grid">
+              <article class="card span-3">
+                <div class="card-kicker">Shared Core</div>
+                <div class="metric">PASS</div>
+                <p class="subtle"><code>core/</code> CMake + <code>CoreAbiTest</code> 及 3 项 C++ Bayer 配准/融合/高光单测全部通过。</p>
+              </article>
+              <article class="card span-3">
+                <div class="card-kicker">Android Host QA</div>
+                <div class="metric">12 / 12</div>
+                <p class="subtle">纯 Java 适配、队列、曝光、时序、历史命名单测已纳入 <code>tools/run_host_tests.py</code>。</p>
+              </article>
+              <article class="card span-3">
+                <div class="card-kicker">Data Contracts</div>
+                <div class="metric">4 Schemas</div>
+                <p class="subtle"><code>capture.json</code>、<code>frames.csv</code>、<code>movie.json</code> 与能力报告均已固化版本化 Schema。</p>
+              </article>
+              <article class="card span-3">
+                <div class="card-kicker">Device Matrix</div>
+                <div class="metric">1 / N 实机</div>
+                <p class="subtle">X200s 有历史实拍记录；Ace 2、Xperia 5 III 待真机验证；iOS 尚无工程。</p>
+              </article>
+            </div>
+          </section>
+
+          <section class="section" id="pillars">
+            <div class="section-head">
+              <h2>四大文档支柱（单一真相源）</h2>
+              <p>每类信息仅归属一个主页面，改动项目时按职责精准更新。</p>
+            </div>
+            <div class="doc-grid">
+              <a class="doc-card" href="changelog.html">
+                <div class="card-kicker">01 · 概览</div>
+                <h3>演进与变更日志</h3>
+                <p>追踪目录重构、核心抽离、文档体系升级以及 v1.2–1.18.0 版本演进记录。</p>
+                <span class="doc-card-foot">打开变更日志 →</span>
+              </a>
+              <a class="doc-card" href="product-ux.html">
+                <div class="card-kicker">02 · 产品与体验</div>
+                <h3>竞品分析与体验设计</h3>
+                <p>对比 MotionCam / Halide / Lightroom / Blackmagic / Pixel，结合真码审计提出 P0–P2 UX 改进与新功能构想。</p>
+                <span class="doc-card-foot">查看 UX 与竞品 →</span>
+              </a>
+              <a class="doc-card" href="compatibility.html">
+                <div class="card-kicker">02 · 产品与体验</div>
+                <h3>设备兼容矩阵</h3>
+                <p>按平台、物理镜头与验证等级筛选；明确 Android API 36/37 门槛与 iOS Bayer/ProRAW 边界。</p>
+                <span class="doc-card-foot">筛选设备矩阵 →</span>
+              </a>
+              <a class="doc-card" href="architecture.html">
+                <div class="card-kicker">03 · 架构与工程</div>
+                <h3>系统架构与目录规范</h3>
+                <p>可视化数据流、模块边界表、重构后的真实仓库目录全景与 <code>rawframe_core.h</code> C ABI 概览。</p>
+                <span class="doc-card-foot">阅读架构规范 →</span>
+              </a>
+              <a class="doc-card" href="schemas.html">
+                <div class="card-kicker">03 · 架构与工程</div>
+                <h3>数据契约与测试验证</h3>
+                <p>4 份 JSON Schema 交互速查、一条命令主机回归（<code>tools/run_host_tests.py</code>）与真机验收协议。</p>
+                <span class="doc-card-foot">查看契约与测试 →</span>
+              </a>
+              <a class="doc-card" href="adr/index.html">
+                <div class="card-kicker">03 · 架构与工程</div>
+                <h3>架构决策记录（ADR）</h3>
+                <p>沉淀影响长期演进的关键技术取舍（ADR-0001 ~ 0005），含否决选项与复评触发条件。</p>
+                <span class="doc-card-foot">浏览 ADR 列表 →</span>
+              </a>
+              <a class="doc-card" href="roadmap.html">
+                <div class="card-kicker">04 · 规划与研究</div>
+                <h3>后续详细工作计划</h3>
+                <p>融合 Codex 工程路线（Phase 0–3）与产品体验升级的排期、任务拆解、依赖关系与验收门控。</p>
+                <span class="doc-card-foot">查看详细计划 →</span>
+              </a>
+              <a class="doc-card" href="research/index.html">
+                <div class="card-kicker">04 · 规划与研究</div>
+                <h3>研究资料与历史归档</h3>
+                <p>Google MFSR 论文、Apple/Android 一手文档、冻结评估快照及 48 份历史实验/指南完整索引。</p>
+                <span class="doc-card-foot">进入研究与归档 →</span>
+              </a>
+              <a class="doc-card" href="governance.html">
+                <div class="card-kicker">04 · 规划与研究</div>
+                <h3>文档规范与模板</h3>
+                <p>随改随更触发矩阵、<code>site-manifest.js</code> 单点注册法、<code>check_docs.py</code> 自动检查与模板骨架。</p>
+                <span class="doc-card-foot">查看维护规范 →</span>
+              </a>
+            </div>
+          </section>
+
+          <section class="section" id="evidence">
+            <div class="section-head">
+              <h2>当前平台与设备证据基线</h2>
+              <p>不把平台 API 声明或合成数据测试等同于真机通过。</p>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <caption>原帧 RAW 各主要目标平台与代码路径的当前验证状态（截至 2026-12-23）</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">对象 / 路径</th>
+                    <th scope="col">当前证据等级</th>
+                    <th scope="col">事实边界</th>
+                    <th scope="col">下一步动作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>共享 C++ 核心（<code>core/</code>）</strong></td>
+                    <td><span class="state partial">主机验证</span></td>
+                    <td>CMake C ABI + 合成 Bayer 对齐/融合/高光回归全部通过；尚未替换为 Android 生产 JNI 的直接底层调用。</td>
+                    <td>让 Android JNI 统一委托至 <code>rawframe_core.h</code> 并做字节级对照回归。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>vivo X200s 专用路径</strong></td>
+                    <td><span class="state verified">已有实测</span></td>
+                    <td>具备多轮真机实拍与长录记录，但均限定历史系统固件与应用版本。</td>
+                    <td>随 1.18.0/Gradle 迁移重新跑基线实机回归。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Android 通用 Camera2（Ace 2 / Xperia 5 III 等）</strong></td>
+                    <td><span class="state planned">待真机验证</span></td>
+                    <td>代码与桌面合成测试齐备，但真实 OEM 驱动的 RAW 间隔、对焦、热稳定与相册发布未闭环。</td>
+                    <td>按真机协议采集结构化能力报告并填入兼容矩阵。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>iOS / iPadOS（<code>apps/ios/</code>）</strong></td>
+                    <td><span class="state none">尚未实现</span></td>
+                    <td>当前仅建立 Phase 2 目录占位与边界说明，无 Xcode 工程或 AVFoundation 代码。</td>
+                    <td>待 Android 基线与 C ABI 稳定后，先交付 iPhone Bayer RAW 探针 POC。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section" id="updates">
+            <div class="section-head">
+              <h2>最近工程进展</h2>
+              <p>随项目提交持续追加，完整记录见 <a href="changelog.html">演进与变更日志</a>。</p>
+            </div>
+            <div class="callout good">
+              <p><strong>2026-12-23 · T1.2：</strong>通用模式可横滑调节 EV、监看 LUT 和 RAW 拍摄模式，点按精调。四种<a href="product-ux.html#finder-guides">取景辅助</a>只用于预览。为开发工作树，未发布新版本。</p>
+              <p><strong>2026-12-22 · T1.1：</strong>设备检测已按镜头说明候选能力和不可用原因。API 30 / 37 模拟器导出的<a href="schemas.html#panel-cap">脱敏报告</a>通过 Schema 校验；未新增真机 PASS。</p>
+              <p><strong>2026-12-22 · T0.5：</strong>目标 API 37，移除竖屏硬锁。手机、平板与折叠屏模拟器完成取景、历史和检测页布局检查；<a href="compatibility.html#gates">查看证据边界</a>。当前为开发工作树，未发布新版本。</p>
+              <p><strong>2026-12-22 · T0.4：</strong>新增推送与 PR 的主机、Resolve、Android 构建与 Lint 工作流。<a href="schemas.html#continuous-integration">查看检查范围与复现命令</a>。不计入设备实测。</p>
+              <p><strong>2026-12-22 · T0.3：</strong>Android 切换至根目录 Gradle Wrapper，保留四 ABI 通用库、arm64 专用库与纯 Java 兼容入口。<a href="architecture.html#android-build">构建与签名恢复</a> · <a href="adr/index.html#adr-0005">ADR-0005</a>。</p>
+              <p><strong>2026-12-22（目录重构 + 文档体系 2.0 落地）：</strong>已将 <code>work/rawcine</code> 迁入 <code>apps/android</code>，抽离纯 C++ 多帧核心与 C ABI 至 <code>core/</code>，固化 4 份 JSON Schema 至 <code>schemas/</code>，分离离线工具至 <code>tools/</code>，并将早期原型与 35 份旧指南只读归档至 <code>archive/</code>；同步完成文档门户重组与全站搜索升级。</p>
+            </div>
+          </section>
+
+          <nav id="doc-pager" class="pager" aria-label="相邻文档导航"></nav>
+          <footer class="doc-footer">
+            <span>原帧 RAW · 工程文档门户（零构建 · 离线可用）</span>
+            <span>校验命令：<code>python3 tools/check_docs.py --strict-manifest</code></span>
+          </footer>
+        </div>
+
+        <aside class="page-toc" aria-label="本页目录">
+          <div class="toc-title">本页目录</div>
+          <nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

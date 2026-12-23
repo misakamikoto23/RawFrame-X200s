@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rawframe.local/schemas/frame-record.schema.json",
+  "title": "RawFrame Frame Timeline Record (frames.csv)",
+  "description": "Row-level schema describing the 21 columns emitted per captured frame in PortableShot.java frames.csv.",
+  "type": "object",
+  "required": [
+    "index",
+    "file",
+    "image_timestamp_ns",
+    "metadata_available",
+    "storage",
+    "bytes"
+  ],
+  "properties": {
+    "index": { "type": "integer", "minimum": 0, "description": "Zero-based frame order inside the take." },
+    "file": { "type": "string", "description": "Saved file name (e.g. RAW_000000.dng, RAW_000000.raw, or PORT_*.jpg)." },
+    "image_timestamp_ns": { "type": "integer", "minimum": 0, "description": "Image buffer sensor timestamp in nanoseconds." },
+    "metadata_timestamp_ns": { "type": ["integer", "null"], "description": "Matched CaptureResult.SENSOR_TIMESTAMP in nanoseconds." },
+    "metadata_available": { "type": "boolean", "description": "Whether per-frame metadata was successfully paired." },
+    "iso": { "type": ["integer", "null"], "minimum": 1, "description": "Sensor ISO sensitivity." },
+    "exposure_ns": { "type": ["integer", "null"], "minimum": 1, "description": "Sensor exposure duration in nanoseconds." },
+    "frame_duration_ns": { "type": ["integer", "null"], "minimum": 0, "description": "Reported sensor frame duration in nanoseconds." },
+    "source_row_stride": { "type": ["integer", "null"], "minimum": 0, "description": "Source Image.Plane row stride in bytes." },
+    "source_pixel_stride": { "type": ["integer", "null"], "minimum": 0, "description": "Source Image.Plane pixel stride in bytes." },
+    "dynamic_white": { "type": ["integer", "null"], "description": "Per-frame dynamic white level if reported." },
+    "dynamic_black": { "type": ["string", "null"], "description": "Serialized 4-channel dynamic black level array." },
+    "wb_gains": { "type": ["string", "null"], "description": "Serialized RggbChannelVector color correction gains." },
+    "neutral_color": { "type": ["string", "null"], "description": "Serialized Rational[3] sensor neutral color point." },
+    "storage": { "type": "string", "description": "Actual saved storage mode (e.g. DNG, RAW_SENSOR · 原始 .raw, JPEG)." },
+    "bytes": { "type": "integer", "minimum": 0, "description": "Written file size in bytes." },
+    "dng_error": { "type": "string", "description": "Error summary when DngCreator failed and fell back to .raw." },
+    "af_mode": { "type": ["integer", "null"], "description": "Camera2 CONTROL_AF_MODE integer." },
+    "af_state": { "type": ["integer", "null"], "description": "Camera2 CONTROL_AF_STATE integer." },
+    "focus_diopters": { "type": ["number", "null"], "minimum": 0, "description": "LENS_FOCUS_DISTANCE in diopters (1/m)." },
+    "lens_state": { "type": ["integer", "null"], "description": "Camera2 LENS_STATE integer (0=stationary, 1=moving)." }
+  },
+  "additionalProperties": false
+}

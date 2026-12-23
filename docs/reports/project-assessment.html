@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#11251f">
+<meta name="description" content="冻结基线快照（2026-12-22）：Codex 对 ab204da 时期原帧 RAW 项目功能、平台兼容性、HTML 文档体系、竞品和长期维护路线的静态评估报告。">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<title>基线评估快照（2026-12-22） · 原帧 RAW 工程文档</title>
+<link rel="stylesheet" href="../assets/docs.css">
+<script defer src="../assets/site-manifest.js"></script>
+<script defer src="../assets/docs.js"></script>
+</head>
+<body data-doc-id="assessment-2026-12-22" data-doc-root="..">
+<a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+<div class="site-shell">
+<aside class="sidebar" id="sidebar" aria-label="侧边导航栏"><a class="brand" href="../index.html">返回文档总览</a></aside>
+<main class="workspace">
+<header class="topbar">
+  <div class="topbar-left">
+    <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+    <nav class="breadcrumb" aria-label="面包屑导航"><ol><li><a href="../index.html">工程文档</a></li><li><a href="project-assessment.html" aria-current="page">基线评估快照（2026-12-22）</a></li></ol></nav>
+  </div>
+  <div class="top-actions">
+    <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
+    <span class="version-pill">冻结快照 · ab204da</span>
+  </div>
+</header>
+<div class="page-layout">
+<div class="content report-body">
+<div class="callout frozen" style="margin-block-end:20px"><p><strong>冻结基线快照（2026-12-22 · Commit <code>ab204da</code>）：</strong>本页保留 Codex 在目录重构前的原始静态评估报告，仅修复搬迁后的仓库相对链接，不再继续修改正文。最新持续演进的工程文档请直接访问对应专题页：<a href="../architecture.html">系统架构与目录规范</a> · <a href="../compatibility.html">设备兼容矩阵</a> · <a href="../product-ux.html">竞品分析与体验设计</a> · <a href="../roadmap.html">后续详细工作计划</a>。</p></div>
+<header class="page-heading"><p class="eyebrow">Frozen Baseline Assessment Snapshot</p><h1 id="main-content" tabindex="-1">原帧 RAW 项目分析与长期维护规划（2026-12-22 基线快照）</h1><p class="lede">对 <code>ab204da</code> 时期代码、构建、设备证据、Google 论文路线、Android/iOS 兼容性、HTML 文档体系和竞品定位的静态评估。</p><div class="doc-meta"><span class="status-pill frozen">冻结历史快照 · 不再修改正文</span><span class="tag">main · ab204da</span><span class="tag">Android app 1.18.0</span></div></header><article class="report-content"><p><strong>评估日期：2026-12-22</strong> <strong>基线：仓库 main，提交 ab204da，应用版本 1.18.0</strong> <strong>范围：现有功能与证据、Android/iOS 设备兼容性、长期目录与文档体系、实施路线、新功能与竞品。</strong></p>
+<h2 id="summary">一、结论摘要</h2>
+<ol class="report-list">
+<li><strong>项目本质</strong>：这是一个手机 RAW 采集、Bayer 多帧融合和视频工作流项目。当前可交付主线是 Android Camera2 应用“原帧 RAW”；X200s 专用路径和通用相机路径并存。除普通 RAW/JPEG 外，还包括多帧超分、包围曝光 HDR、Log/HLG 录像、LUT 监看、拍摄历史与导出。</li>
+<li><strong>与 Google 论文的关系</strong>：项目采用了与 Handheld Multi-Frame Super-Resolution 相同的关键思路——以手持自然微位移产生的子像素采样，配准多张 CFA/Bayer RAW，再在 RAW 域融合，而不是先逐张去马赛克再做普通缩放。现有实现是自己的 Java/C++ 工程化实现；不能据此称为 Google 实现、逐行复现论文，或已经达到其论文/Pixel 的图像质量与性能。</li>
+<li><strong>Android 兼容性</strong>：Manifest 最低系统为 Android 11/API 30，但“可安装”不等于所有功能可用。RAW、手动 HDR、多帧超分、Log 和 HLG10 都由相机、镜头、格式、传感器控制、编码器、内存和实际会话组合共同决定。当前证据包括 X200s 专用路径与大量桌面合成/JNI 测试；OnePlus Ace 2、Sony Xperia 5 III 在现有文档中仍标为待真机验证。当前未形成公开、可复测的多品牌设备认证矩阵。</li>
+<li><strong>iOS 兼容性</strong>：仓库没有 Swift、Xcode 工程、iOS 构建配置或 AVFoundation 采集层，因此<strong>当前所有 iPhone/iPad 都没有可安装的本项目版本</strong>。将来移植不能仅看设备是否支持 Apple ProRAW：论文式算法需要辨认并优先使用 Bayer RAW；ProRAW 是另一条包含 Apple 图像处理/多帧计算摄影的 RAW 工作流，不等同于未处理 Bayer 输入。<sup class="source-ref"><a href="#ref-apple-raw">[2]</a> <a href="#ref-apple-proraw">[3]</a></sup></li>
+<li><strong>维护优先级</strong>：先让 Android 主线可重复构建、可自动回归、具备设备能力报告；再把图像核心从 JNI/Android 采集耦合中拆出稳定 C ABI；最后以 iPhone 实机验证 Bayer RAW 连拍吞吐与质量后决定 iOS MVP 范围。不要先做“全功能跨平台 UI”，也不要承诺 Android/iOS 功能完全对等。</li>
+</ol>
+<h2 id="project-evidence">二、项目现状与证据边界</h2>
+<h3 id="current-layout">2.1 现有工程分布</h3>
+<div class="table-wrap"><table><thead><tr><th>仓库位置</th><th>当前作用</th><th>维护判断</th></tr></thead><tbody>
+<tr><td><a href="../../apps/android/">work/rawcine/（现 apps/android/）</a></td><td>当前 1.18.0 Android 主应用：Java、Camera2、C++/JNI、DNG、导出、UI、测试和手工构建脚本</td><td>唯一应作为当前产品基线的应用目录；内部职责已经偏多</td></tr>
+<tr><td>work/raw/ 与 work/rawnext/（现 archive/legacy-work/）</td><td>早期 RAW 连录版本</td><td>作为历史版本/实验归档，不宜继续与主线并行演进</td></tr>
+<tr><td>work/probe/、work/ev/、work/log/、work/slog/、work/duet/、work/duet2/、work/x200-pro/（现 archive/legacy-work/）</td><td>相机探测、曝光、Log、双摄及算法原型</td><td>保留实验价值；应标记状态、版本、设备与结论，避免被误认为产品模块</td></tr>
+<tr><td><a href="../../tools/lut-preview/looks.html">work/rawcine_build/（源码已迁至 tools/）</a></td><td>预览/构建相关辅助内容</td><td>明确哪些是源码、哪些是生成物；生成物不应成为产品源码依赖</td></tr>
+<tr><td><a href="../../archive/legacy-outputs/">outputs/（现 archive/legacy-outputs/）</a></td><td>多版本使用指南、实测记录和导出测试</td><td>内容有价值但历史时间跨度大，需在索引中标明适用版本和证据级别</td></tr>
+</tbody></table></div>
+<p>本次只读盘点显示 work/rawcine 有 73 个 Java 源文件、65 个工具/测试文件；多个早期应用和测量脚本平铺在 work/。根 README 提供了入口说明，但没有集中式架构决策、版本化数据格式规范、设备兼容矩阵或统一测试入口。当前构建脚本是手工 aapt2/javac/D8/apksigner 流程，默认依赖 Windows 可执行文件、JDK 17、Android SDK 35 和外部 LLVM 路径；仓库没有 Android Gradle Plugin/CMake 工程、iOS 工程或已发现的 CI workflow。依据：<a href="../../README.md">根 README</a>、<a href="../../apps/android/build.py">当前构建脚本</a>、<a href="../../apps/android/AndroidManifest.xml">Manifest</a>。</p>
+<h3 id="current-features">2.2 当前应用功能</h3>
+<ul class="report-list">
+<li>Camera2 设备/镜头枚举和能力检测；按镜头公开的 RAW_SENSOR、RAW10、RAW12、JPEG 尺寸匹配模式。</li>
+<li>RAW DNG/原片保存；拍摄元数据与历史记录；存储、清理、备份/导出流程。</li>
+<li>三张包围曝光 HDR；16/32/64 张多帧超分；48 张 HDR 超分。超分成片像素宽高约为输入的两倍，但<strong>输出像素数翻倍不等于实拍解析力必然翻倍</strong>。</li>
+<li>X200s 专用处理路径，以及对其他 Android 手机运行的通用 Camera2 路径；通用超分有 C++ 原生路径和 Java 兼容回退，并记录实际处理路径与质量统计。</li>
+<li>通用 SDR、RAW 转 Log 和 HLG10 录像；X200s 专用 Log/编码能力；屏幕端 LUT 监看和历史回放。</li>
+<li>相关实现主要在 DeviceCatalog.java、PortableCamera.java、PortableShift*.java、ShiftFusion.java、ShiftDng.java、native/portable_shift.cpp、native/shift_align.h、native/shift_merge.h。</li>
+</ul>
+<h3 id="evidence-boundary">2.3 已验证与未验证必须分开</h3>
+<p>当前文档记录了多组主机合成 Bayer 数据测试、Java/JNI 对照、DNG 结构/解码测试和 GPU/编码器单项测试；这能证明若干算法和数据路径在合成输入上的行为，不能替代实际相机驱动、传感器时序、热稳定、存储、颜色校准与第三方软件兼容验证。尤其是通用模式在 OnePlus Ace 2、Xperia 5 III 上尚需真机验证。报告和产品 UI 应始终区分：</p>
+<ul class="report-list">
+<li><strong>已测设备事实</strong>：型号、地区 SKU、系统 build、镜头/Camera ID、应用版本、测试日期、测试用例及结果。</li>
+<li><strong>主机合成测试</strong>：合成图案、扰动、随机种子、输入哈希、算法/参数版本、指标定义。</li>
+<li><strong>平台声明能力</strong>：Camera2/AVFoundation/编码器枚举结果，只表示候选能力，不等于拍摄成功。</li>
+<li><strong>推断或计划</strong>：未在目标硬件上实测的能力，不写成“支持”。</li>
+</ul>
+<h2 id="paper">三、论文技术路线与项目实现的关系</h2>
+<p>Google 论文说明，手持自然抖动可提供子像素偏移；多帧 CFA RAW 的位移与颜色滤阵采样共同提供额外空间信息，流程将帧配准并直接融合为高分辨率 RGB，而不是各帧先去马赛克再堆叠。该技术在论文中用于 Pixel 的 Super Res Zoom 与 Night Sight 合并流程。项目的 Bayer 输入、自然手持多帧、局部配准/置信度融合和 2× 输出，属于同一问题域和同类路线。<sup class="source-ref"><a href="#ref-paper">[1]</a></sup></p>
+<p>项目当前实现有自己的工程取舍：C++ 侧以多层金字塔、锚点/局部网格估计位移，Java 层做设备适配、参考帧选择、约束和回退；输出 Linear DNG/JPEG 并保留原片/拍摄统计。它不是论文作者提供的生产代码，也不等同于 Pixel Camera 的传感器 ISP、运动模型、噪声估计、去鬼影、色彩管线和长年机型调校。项目应将论文写为<strong>算法灵感/技术依据</strong>，同时维护自己的算法版本、参数和失败案例，避免把“参考论文”变成未经验证的质量背书。</p>
+<p>推荐的质量表述：<strong>“多帧 RAW 超分原型/功能；在对应设备和场景下通过实际验证的能力见兼容矩阵。”</strong> 不建议表述为“所有 Android/iOS 通用的 Google 算法”或“每张都真实提升两倍解析力”。</p>
+<h2 id="compatibility">四、平台与设备兼容性</h2>
+<h3 id="android">4.1 Android：由功能能力决定，不由最低 API 单独决定</h3>
+<p>当前 Manifest：minSdkVersion=30、targetSdkVersion=35；应用声明相机 RAW 能力为非必需，避免无 RAW 的设备被安装过滤，但这只允许回退到 JPEG/SDR，不会赋予该硬件 RAW 能力。</p>
+<div class="table-wrap"><table><thead><tr><th>功能层级</th><th>运行时要求</th><th>当前项目中的含义/限制</th></tr></thead><tbody>
+<tr><td>预览、JPEG、基础 SDR</td><td>Android 11+、Camera2 可打开、可用预览/JPEG 流</td><td>最宽覆盖面；仍需逐品牌验证预览/会话/方向与存储行为</td></tr>
+<tr><td>Bayer RAW/DNG</td><td>镜头公开可读 RAW 格式和尺寸；有可解释 Bayer 排列、电平及必要元数据；单独试开/写盘成功</td><td>可能只在部分后置镜头/尺寸可用；RAW10/12 打包、stride、元数据质量和驱动稳定性有差异</td></tr>
+<tr><td>多帧超分</td><td>上述 RAW 输入；足够快且间隔稳定的连续采集；可用 RAM/存储；焦点/曝光一致；局部配准与亚像素覆盖通过门槛</td><td>用户看到的 16/32/64 是目标帧数，实际有效帧可少于目标；应显示配准覆盖/拒绝原因。26MP 与进程内存限制是当前实现约束，不是 Android 普遍上限</td></tr>
+<tr><td>包围曝光 HDR/HDR 超分</td><td>RAW + 可用手动传感器曝光控制；请求被实际相机接受；时序/运动/频闪可控</td><td>仅“宣称支持 MANUAL_SENSOR”仍不足以证明所有 RAW/预览组合可同时开流</td></tr>
+<tr><td>RAW→Log</td><td>RAW、匹配时间戳、颜色/电平信息、GLES 路径和可用录制编码器</td><td>通用路径的处理/码深与 X200s 专用 10 位路径不同；应逐模式标记而非笼统标称“Log”</td></tr>
+<tr><td>HLG10</td><td>项目要求 Android 13/API 33+、10-bit dynamic range profile 与硬件 HEVC Main10；相机流组合实际配置成功</td><td>编码 profile/标记、相机兼容 SDR 预览和持续热稳定都必须实拍核验</td></tr>
+<tr><td>X200s 专用路径</td><td>机型、Camera ID/物理镜头、校准数据与专用 native codec/处理假设匹配</td><td>属于明确的机型特化，不可因通用模式可运行而推断可移植到其他 vivo 型号</td></tr>
+</tbody></table></div>
+<p>Android RAW 能力在平台 API 中有明确的 CameraCharacteristics 声明项；官方定义也强调 RAW capability 才提供 RAW_SENSOR 和 DNG 解释元数据。因此建议使用“启动检测 → 创建真实会话 → 短拍 → 处理/写盘 → 长测”多级判定，而不是只按 Build.MODEL 白名单或 encoder capability 列表判定。</p>
+<p><strong>版本维护提醒（截至评估日）</strong>：若面向 Google Play 发布/更新，API 36 已从 2026-08-31 起成为新应用/更新门槛，API 37 的下一阶段门槛计划在 2027-08-31 起生效；Android 17/API 37 已发布，Android 18/API 38 在 2026-12-03 进入 Beta。当前 target 35 对 Play 新应用/更新已不满足门槛；直接侧载不受该提交门槛约束，但仍应升级 SDK。建议把 API 37 作为生产迁移目标，检查大屏方向/尺寸行为变化——当前 manifest 将 activity 锁为竖屏，需要验证平板与折叠屏上的布局和旋转；API 38 Beta 用于预发布 smoke test，不能当稳定支持。minSdk 30 是否保留，按实际用户与测试覆盖决定。<sup class="source-ref"><a href="#ref-play">[6]</a> <a href="#ref-android-release">[7]</a></sup></p>
+<h3 id="ios">4.2 iOS/iPadOS：当前不兼容；移植后应按每颗相机动态分级</h3>
+<p><strong>当前状态：无 iOS binary、工程和相机接入代码，故任何 iPhone/iPad 机型均不能运行本项目。</strong> 将来版本不应仅依赖一张静态“支持 iPhone 型号”表。Apple 文档明确提供拍照输出支持的 Bayer RAW pixel formats，并说明需在输出已加入包含视频源的 session 后查询；还可分别判断 Apple ProRAW 与 Bayer RAW 类型。相机/配置可变，运行时能力报告才是最终依据。<sup class="source-ref"><a href="#ref-apple-raw">[2]</a></sup></p>
+<div class="table-wrap"><table><thead><tr><th>iOS 设备/镜头能力档</th><th>可支持的产品行为</th><th>资格判定建议</th></tr></thead><tbody>
+<tr><td>仅处理后格式（JPEG/HEIF）</td><td>预览、普通拍照、文件导入/浏览；不开放论文式 Bayer 超分</td><td>AVFoundation 实际可用格式和拍摄回调成功</td></tr>
+<tr><td>有 Bayer RAW，但单帧/速度/元数据不足</td><td>Bayer RAW/DNG 单拍、导出和后期；可尝试普通 burst，不宣称超分成功</td><td>availableRawPhotoPixelFormatTypes 中识别 Bayer RAW；验证图像尺寸、CFA、电平/方向、完成回调和真实 DNG</td></tr>
+<tr><td>Bayer RAW + 可用 burst</td><td>RAW 多帧超分/静态 HDR 候选能力</td><td>连续提交实际 RAW capture，验证帧间隔、曝光/焦点、内存、取消行为和融合质量；完成首批设备基准后再开放</td></tr>
+<tr><td>Apple ProRAW</td><td>ProRAW 采集/编辑或独立处理路线</td><td>明确标为 ProRAW 路径；不要把 ProRAW 像素无条件当作未处理 Bayer CFA 输入</td></tr>
+<tr><td>支持双/多相机 session</td><td>后续多镜头/双摄功能候选</td><td>AVFoundation 的 isMultiCamSupported、格式级 isMultiCamSupported、hardware/system pressure cost 与实录结果均通过；独立于单摄 RAW/SR 资格 <sup class="source-ref"><a href="#ref-apple-multicam">[4]</a></sup></td></tr>
+<tr><td>Log/高规格视频输出</td><td>另建视频功能档</td><td>以 video format、pixel format、色彩空间/transfer、编码器与持续温控实测；不能由 still RAW 能力推断</td></tr>
+</tbody></table></div>
+<p><strong>设备范围建议</strong>：首发先支持 iPhone；iPad 作为独立 UI/采集分支，不承诺所有 iPad 有 Bayer RAW。按“较早仍受支持的 Bayer RAW 机型 / 中代高像素机型 / 当前代高性能机型 / iPad 候选”选实测样本；对每颗物理后置镜头单独记录。Apple API 将 Bayer RAW 与 Apple ProRAW 作为不同格式类别处理，因此不能用 ProRAW 可用性推导 Bayer RAW 能力或性能。<sup class="source-ref"><a href="#ref-apple-raw">[2]</a></sup></p>
+<p><strong>关键实现差异</strong>：Android 输入是 Camera2 RAW buffer + CaptureResult；iOS 必须以 AVFoundation AVCapturePhotoOutput/对应 RAW pixel buffer、capture delegate 和照片资源管理重新实现采集、焦点/曝光、写库与取消。C++ 融合算法可作为共享核心候选，但 sensor layout、CFA、stride、白/黑电平、方向、镜头切换、输出色彩和容器需经适配器规范化。视频 Log、LUT 监看、历史页和权限/相册导出不应假定能直接复用 Android UI/生命周期代码。</p>
+<h2 id="competitors">五、竞品与定位</h2>
+<p>下表按公开产品功能做定性比较，不是同场景画质/性能 benchmark。现有项目对 Android 通用机型的真机覆盖有限，不能直接据此宣称优于竞品。</p>
+<div class="table-wrap"><table><thead><tr><th>产品/路线</th><th>强项</th><th>与本项目的关系</th><th>可借鉴/差异化机会</th></tr></thead><tbody>
+<tr><td>Google Pixel Camera（OEM）</td><td>系统相机把多帧融合深度集成在 Super Res Zoom/Night Sight</td><td>论文技术参考；属于 OEM 集成体验，不是第三方 app 可直接复用的 API</td><td>以“透明 RAW/可导出 DNG/过程统计/跨 OEM”形成差异，而不是复制 Pixel 功能名</td></tr>
+<tr><td>MotionCam Pro（Android/iPhone）</td><td>RAW photo/video、burst、DirectLog、专业监看、手动控制和后期链路；其 iOS 产品当前公开要求 iOS 18+ 且为 iPhone-only</td><td>最接近“手机专业 RAW/Log 工具链”的直接竞品；公开信息不能证明其使用与本项目相同的 Bayer SR 算法</td><td>重点研究安装/机型能力提示、可理解的格式/码流检测、实时监看与桌面工作流；以机内 RAW 多帧 SR 和验证透明度区分 <sup class="source-ref"><a href="#ref-motioncam">[8]</a></sup></td></tr>
+<tr><td>Halide</td><td>iPhone/iPad 专业相机交互、RAW、偏自然处理/Process Zero 和 Looks</td><td>iOS 相机体验与色彩控制的竞品，不是已证实的同款 16–64 帧 RAW SR 方案</td><td>参考交互克制、曝光/对焦反馈和处理路线可见性；避免模式堆叠 <sup class="source-ref"><a href="#ref-halide">[9]</a></sup></td></tr>
+<tr><td>Adobe Lightroom Mobile</td><td>跨 iOS/Android 的拍摄与后期；多曝光自动对齐、去鬼影并生成 32-bit HDR DNG</td><td>HDR 与跨设备编辑的强邻接竞品；DNG 兼容/后期闭环是其强项</td><td>本项目的强区应是多帧 Bayer SR、保留原片、离线可解释和本机合成；需补足 DNG 工作流/色彩正确性 <sup class="source-ref"><a href="#ref-lightroom">[10]</a></sup></td></tr>
+</tbody></table></div>
+<p><strong>建议定位</strong>：先定位为“面向愿意保留 RAW 和接受拍摄后等待的计算摄影工具”，而不是泛用全自动相机。MVP 核心指标：可复现的细节收益、有效帧比例、重影/错配、采集时间、融合时间、输出可解码性、设备失败率与热/内存。区别竞品的设计承诺应可被设备实验验证。</p>
+<h2 id="directory">六、建议的长期目录结构</h2>
+<p>目标是把产品 app、跨平台图像核心、实验资料和文档分开；先建结构、后分批迁移。不要一次性改动所有历史路径，以免难以核对行为变化。</p>
+<pre class="directory-tree"><code>RawFrame/
+├── README.md
+├── AGENTS.md               # 若团队采用；与 README 同属短入口/协作规则例外
+├── CONTRIBUTING.html
+├── CHANGELOG.html
+├── LICENSE.html            # 完成版权/第三方组件审计后确定许可文本
+├── apps/
+│   ├── android/
+│   │   ├── app/            # 应用入口、UI、发布配置
+│   │   ├── camera2/        # Camera2/session/capability adapters
+│   │   ├── storage/        # MediaStore、历史与导出
+│   │   └── build.gradle.kts
+│   └── ios/
+│       ├── RawFrame.xcodeproj
+│       └── Sources/
+│           ├── App/
+│           ├── Capture/    # AVFoundation 与设备能力适配
+│           ├── Library/    # Photos/Files/导出
+│           └── UI/
+├── core/
+│   ├── include/rawframe_core.h  # 稳定 C ABI；不暴露 JNI/Swift 类型
+│   ├── src/
+│   │   ├── bayer/          # RAW unpack、CFA、电平归一
+│   │   ├── registration/   # 粗/细配准与置信度
+│   │   ├── fusion/         # SR/HDR、遮挡和降级策略
+│   │   ├── color/          # CCM、WB、线性输出
+│   │   └── dng/            # 可共享则共享；平台发布另设 adapter
+│   ├── tests/
+│   └── CMakeLists.txt
+├── schemas/
+│   ├── capture-manifest.schema.json
+│   ├── frame-record.schema.json
+│   └── capability-report.schema.json
+├── tools/
+│   ├── benchmark/
+│   ├── fixtures/           # 合成图/公开测试图；注明许可和生成参数
+│   ├── android-device/
+│   └── dng-validation/
+├── docs/
+│   ├── index.html
+│   ├── architecture.html
+│   ├── compatibility.html
+│   ├── roadmap.html
+│   ├── standards.html
+│   ├── templates.html
+│   ├── reports/project-assessment.html
+│   ├── research/index.html
+│   ├── adr/ADR-0001-*.html
+│   ├── releases/v*.html
+│   └── assets/             # 共用 CSS/少量原生 JS
+├── research/
+│   └── experiments/EXP-*.html
+└── archive/
+    └── legacy-work/        # 冻结的 raw/rawnext/probe/log/duet 历史</code></pre>
+<h3 id="section-78">结构迁移顺序</h3>
+<ol class="report-list">
+<li>先原样冻结 1.18.0：记录 tag、源码哈希、构建说明、已知设备矩阵和输出 schema；确认签名/密钥不入库。</li>
+<li>在现有主线加统一 test/benchmark 命令和 CI，不改算法；补齐当前结果基线。</li>
+<li>将 work/rawcine 迁为 apps/android，先保留 Java 实现和行为；历史原型归档并加 status: archived 索引。</li>
+<li>从 JNI 中提取 C ABI，保持同一算法与输出回归；先用 Android 调用验证，之后再由 Swift bridging header 调用。</li>
+<li>最后建立 apps/ios。先做 capability probe 与原片导出，再做超分，不做“先统一 UI 后发现 iOS 原始输入不可用”的倒序工作。</li>
+</ol>
+<p><strong>语言/框架建议</strong>：Android 先迁到标准 Gradle/Android Gradle Plugin + NDK/CMake，现有 Java 可保留，不要求为“现代化”而全量改 Kotlin。iOS 用 Swift + AVFoundation/Photos 框架。算法在经过 C ABI 稳定化后共享 C++；相机、权限、生命周期、存储和 UI 使用各平台原生 API。Kotlin Multiplatform 可用于轻量共享业务模型/字符串/格式定义，但不作为 RAW capture、camera session 或图像处理的第一阶段依赖。</p>
+<h2 id="documentation">七、长期文档体系与维护规则</h2>
+<p><strong>HTML-first 约定</strong>：除 README 和 AGENTS 这类短入口/协作规则文件外，项目详细说明、架构、兼容矩阵、算法、ADR、调研、分析、学术论文笔记、实验/benchmark 和发布记录均用 UTF-8 HTML 页面。文档门户用共享 CSS 与少量原生 JavaScript，直接 file:// 打开可读，不依赖 CDN、远程字体、构建服务或账号。JSON schema、CSV/JSON 兼容数据、代码注释等机器/工程资产不伪装成散文页面；HTML 页面是它们的阅读、解释和导航界面。</p>
+<p>本次先建立 docs/index.html 门户、架构/兼容/路线/规范页面和 HTML 分析报告。现有 outputs/ 与 work/ 中的 Markdown 使用指南和实验材料属于历史资料；迁移采取按版本/证据审阅后转成 HTML 的方式，冻结旧内容并在 HTML 页面标出原始版本，不进行未经核对的一键覆盖。新详细文档不再新增 Markdown；根 README 仅作为简短入口，指向 HTML 文档站。</p>
+<div class="table-wrap"><table><thead><tr><th>文档</th><th>必须回答的问题</th><th>更新触发点</th></tr></thead><tbody>
+<tr><td>根 README / AGENTS（若采用）</td><td>简短项目入口、协作规则、HTML 文档地图</td><td>每次主版本和入口变化</td></tr>
+<tr><td>docs/product.html</td><td>目标用户、MVP、非目标、产品术语、平台差异</td><td>新产品方向/功能范围变化</td></tr>
+<tr><td>docs/architecture.html</td><td>app→camera adapter→frame contract→core→DNG/export 的职责与数据流</td><td>模块边界/数据流变化</td></tr>
+<tr><td>docs/algorithms/mfsr.html</td><td>算法步骤、坐标/CFA约定、参数、质量门槛、已知失败模式</td><td>每次算法/参数更新</td></tr>
+<tr><td>docs/adr/ADR-xxxx-*.html</td><td>为什么选某架构、被否决选项及后果</td><td>有长期维护后果的技术决策</td></tr>
+<tr><td>docs/compatibility.html + compatibility-data/*.csv</td><td>按 OS、SKU、镜头/相机、功能列出 PASS/PARTIAL/FAIL/UNKNOWN 与测试日期</td><td>新机型、OS、app/core release 或回归变化</td></tr>
+<tr><td>docs/testing.html</td><td>单测、合成测试、实机测试协议、DNG兼容、热/耗时测法</td><td>测试定义变化</td></tr>
+<tr><td>schemas/*.schema.json</td><td>capture.json、frames.csv、capability report 的字段、单位、版本兼容</td><td>添加/删改字段</td></tr>
+<tr><td>CHANGELOG.html 与 docs/releases/v*.html</td><td>用户可感知变化、迁移/已知问题、build 和回归记录</td><td>每次发行</td></tr>
+<tr><td>docs/research/<em>.html、docs/reports/</em>.html、research/experiments/*.html</td><td>论文/竞品报告与实验结论，注明来源、复现信息和证据等级</td><td>新研究，不覆盖历史报告</td></tr>
+</tbody></table></div>
+<p><strong>数据与版本约定</strong>：把 app version、algorithm/core version、capture schema version 分开；capture.json 增加 schemaVersion、coreVersion、设备 build、camera/lens id、实际输入格式、实际处理路径与 fallback reason。数据字段要定义单位、空值和向后兼容规则。用 ADR 决定 DNG 结构、裁切/方向、色域、取消语义等长期接口；算法参数不藏在 UI 里。</p>
+<p><strong>发布与设备维护</strong>：每个发行维护“基线设备集”（少量必测）和“扩展设备集”（社区/实验）；每条结果记录真实设备/镜头，而不是只写品牌。UI 按能力解释功能为何禁用，并支持导出不含照片的诊断报告。未经用户明确选择，不上传照片/相机数据；远程崩溃/诊断采集应单独设计并记录隐私决策。</p>
+<h2 id="roadmap">八、实施路线与验收门槛</h2>
+<h3 id="phase-zero">阶段 0：可维护基线（先于 iOS，大约 2–6 周，按资源调整）</h3>
+<ul class="report-list">
+<li>固化 1.18.0：提交/版本、构建依赖、测试命令、数据 schema 与已知限制。</li>
+<li>将可在主机运行的测试集中为一个入口；至少涵盖 Bayer unpack、CFA 布局、shift alignment、HDR merge、DNG 验证、JPEG/方向与 Java/JNI 一致性。</li>
+<li>新增 CI：C++ host unit/golden tests、Android assemble/lint、APK 签名检查（不使用发布密钥）。硬件测试不伪装为 CI 通过，单独发布结果。</li>
+<li>迁移 Android build 至 Gradle + NDK/CMake；升级 target 至 API 37 前，核对 Android 16/17 的行为变化及 screenOrientation="portrait" 对大屏/折叠屏的影响。</li>
+<li>交付首版 Android 设备能力矩阵与真机短拍/持续采集协议。</li>
+</ul>
+<p><strong>阶段出口</strong>：干净 checkout 可按文档构建；CI 一条命令可复现主机回归；测试报告能区分合成/真机；已有拍摄 manifest 可被新版读取。</p>
+<h3 id="phase-one">阶段 1：Android 泛设备稳定化（建议 1–2 个迭代周期）</h3>
+<ul class="report-list">
+<li>基线设备按平台/SoC/OEM 分层：X200s 专用基线、Pixel Camera2 基线、Samsung Galaxy 基线、OnePlus 基线、Sony Xperia 基线；选择当下仍可获得的实机并注明准确型号/固件。</li>
+<li>每个设备按前摄/各后摄和 RAW 尺寸逐项测：枚举、实际开流、短拍 16 张、失败/取消、DNG 解码、融合成功率、温升/持续稳定、内存峰值。</li>
+<li>用同场景标定卡、细纹理、静态低光、移动人物和重复纹理测试；报告 MTF50/边缘、噪声、ghosting、局部覆盖、拒帧率和耗时，不把 2× 文件尺寸当成质量指标。</li>
+<li>设定应用对旧数据、异常中断、空间不足、温控、低内存和用户中断的恢复行为。</li>
+</ul>
+<h3 id="phase-two">阶段 2：共享核心与 iOS 技术验证（先验证输入，不先承诺功能平等）</h3>
+<ol class="report-list">
+<li>定义稳定 RawFrame contract：width/height/rowStride、CFA、sample packing/bit depth、black/white levels、timestamp、exposure、ISO、WB/CCM、orientation、lens/camera identity 与输入颜色声明。</li>
+<li>将 C++ 核心从固定 Android/JNI 入口拆为 C ABI；添加尺寸、步幅、CFA/bit-depth 明确参数和可诊断错误码，保留旧 4096×3072 测试作为兼容回归。</li>
+<li>iOS POC 只交付相机能力探针、单帧 Bayer RAW 保存/导入、CFA 读取/适配和离线融合；先测 3–4 个能力差异明显的 iPhone 设备，再纳入 iPad。</li>
+<li>只有当实机能稳定获取足量 Bayer RAW、拍摄节奏足以形成有效子像素覆盖、输出 DNG 可靠且画质测试可复现，才开启 iOS burst SR beta。否则先做 RAW 管理器/离线导入处理，并明确不支持实时/机内 burst。</li>
+</ol>
+<p><strong>iOS 阶段出口</strong>：每个机型/镜头都有 capability report；至少三轮重复实拍；保存原始帧和融合结果可在目标 RAW 软件读入；失败时保留原片且能解释原因；不能用 ProRAW 代替 Bayer RAW 通过资格门槛。</p>
+<h3 id="phase-three">阶段 3：产品扩展（在维护基线稳定后）</h3>
+<ul class="report-list">
+<li>按设备档位提供功能预设，而非所有设备统一“最高画质”选项。</li>
+<li>跨平台共享 capture manifest、质量报告和导出命名；平台特有色彩/相册行为单独规范。</li>
+<li>每季度复核 Android/iOS 最新 SDK、Play/App Store 规则、相机 API 和竞品路线；新系统 beta 只做兼容预检，不把 beta 结论当稳定支持。</li>
+</ul>
+<h2 id="features">九、优先新功能建议</h2>
+<h3 id="priority-p0">P0：当前项目长期维护的刚需</h3>
+<ol class="report-list">
+<li><strong>设备能力卡与原因式禁用</strong>：不是只显示“支持/不支持”，要写明是缺 Bayer RAW、无法 MANUAL_SENSOR、会话冲突、编码器不足、内存预算不够还是实拍质量门槛失败。</li>
+<li><strong>拍摄前预算与拍摄后可信报告</strong>：估算帧大小/剩余存储/融合 RAM；导出帧间隔、实际有效帧、CFA、覆盖率、fallback、温控与耗时。默认不包含图像。</li>
+<li><strong>安全的中断恢复</strong>：保留已写 RAW、清理不完整临时文件、重新尝试合成、重复操作幂等；测试杀进程/断电/空间不足/快速切后台。</li>
+<li><strong>画质 A/B 与有效细节标注</strong>：同倍率 crop、融合/参考帧对照、ghosting 叠加视图；明确“2×输出尺寸不是 2×光学分辨率”。</li>
+</ol>
+<h3 id="priority-p1">P1：有证据后投入</h3>
+<ul class="report-list">
+<li>IMU 只作全局运动先验/配准初始化，与图像局部匹配互证；不让陀螺仪取代 RAW 视觉验证。</li>
+<li>运动区域自适应：静态区域用多帧 SR/降噪，人物/树叶/水面区域降权或回退参考帧；以鬼影实测门槛开放。</li>
+<li>真实输入矩阵化：不同 CFA 排列、RAW10/12 packing、动态白电平/高像素模式和镜头裁切的离线 fixture 与设备验证。</li>
+<li>DNG 互操作性：主流 RAW 显影器读入、方向/色彩/曝光 metadata、Linear DNG 的声明准确性与导出说明。</li>
+</ul>
+<h3 id="priority-p2">P2：慎重评估</h3>
+<ul class="report-list">
+<li>双摄同时拍摄/融合、实时 video SR、AI 超分和云同步都显著扩大相机兼容、热、存储、隐私与支持成本。先以单摄 still RAW SR 建立可复现产品质量；后续逐项立 ADR 和设备实验，不作为首个 iOS 里程碑。</li>
+</ul>
+<h2 id="risks">十、风险与建议决策</h2>
+<div class="table-wrap"><table><thead><tr><th>风险</th><th>影响</th><th>建议控制</th></tr></thead><tbody>
+<tr><td>Camera2/AVFoundation 均有 OEM/机型实际差异</td><td>名义 API 兼容但实际 RAW 不稳定</td><td>capability probe + 实际 capture test + 按设备版本维护状态</td></tr>
+<tr><td>iOS ProRAW 与 Bayer RAW 被混为一谈</td><td>走错核心算法输入，结果不可靠</td><td>独立记录 pixel format 类型；Bayer RAW 和 ProRAW 双路径明确标记</td></tr>
+<tr><td>大图、多帧和 RAW 队列造成 OOM/温升</td><td>崩溃、丢片、体验差</td><td>分阶段落盘、预算峰值、有限队列、温控停止策略与低内存档</td></tr>
+<tr><td>只保留 2×尺寸/内部 synthetic 指标</td><td>用户把插值尺寸误解为细节提升</td><td>固定 chart/真实场景、same-scene single-frame baseline、公开测试条件</td></tr>
+<tr><td>专用模式和通用模式职责纠缠</td><td>改一个路径回归另一条，难 port iOS</td><td>先抽 frame contract 和 algorithm API，专用能力通过 adapter/feature module 暴露</td></tr>
+<tr><td>当前构建过度依赖个人 Windows 环境</td><td>换机器无法可复现构建</td><td>Gradle/NDK/CMake、锁定依赖版本、CI；签名与私钥外置</td></tr>
+<tr><td>文档过多版本而入口不明</td><td>用户照错旧版步骤，维护者不知结论有效期</td><td>版本首页 + status/date/version + 历史归档，任何旧指南标明适用版本</td></tr>
+</tbody></table></div>
+<h3 id="recommendation">建议现在确认的长期方向（无需先重写全部代码）</h3>
+<ul class="report-list">
+<li>保留 Android Camera2 为第一产品线，先把主线、build/test 与设备矩阵维护起来。</li>
+<li>采用“原生 app + 共享 C++ image core + 版本化 capture/schema contract”的跨平台边界；不追求相机 API/UI 的统一抽象。</li>
+<li>iOS 先立技术验证 milestone，不先把“全 iPhone 支持”写入产品承诺；按 Bayer RAW 实测结果分档。</li>
+<li>给 1.18.0 及旧 work/* 工程建立冻结归档索引；今后新实验放入受控 research/experiments/&lt;id&gt;，实验结论可追溯到数据、代码、设备和日期。</li>
+</ul>
+<h2 id="references">十一、参考资料</h2>
+<h3 id="section-172">仓库内证据</h3>
+<ul class="report-list">
+<li><a href="../../README.md">根项目说明</a></li>
+<li><a href="../../apps/android/README.md">1.18.0 主应用说明</a>、<a href="../../apps/android/COMPATIBILITY.md">通用相机/功能与现有测试说明</a></li>
+<li><a href="../../apps/android/AndroidManifest.xml">Android Manifest</a>、<a href="../../apps/android/build.py">Windows 手工构建脚本</a></li>
+<li><a href="../../archive/legacy-outputs/原帧RAW-1.17.0-超分算法对照.md">1.17.0 超分算法对照报告</a>（用于理解此前算法失败条件；不能当作 1.18.0 全设备实测）</li>
+<li><a href="../../archive/legacy-outputs/">X200s 双摄/录像等历史实测</a>（具体报告均按其文内版本和设备范围解释）</li>
+</ul>
+<h3>外部一手资料</h3><ol class="source-register">
+<li id="ref-paper"><a href="https://research.google/pubs/handheld-multi-frame-super-resolution/"><em>Handheld Multi-Frame Super-Resolution</em></a> · Google Research。手持多帧 Bayer/CFA 超分论文。</li>
+<li id="ref-apple-raw"><a href="https://developer.apple.com/documentation/avfoundation/avcapturephotooutput">AVCapturePhotoOutput</a> · Apple Developer。可用 RAW pixel formats 与 Bayer RAW 类型判断。</li>
+<li id="ref-apple-proraw"><a href="https://developer.apple.com/documentation/avfoundation/capturing-photos-in-raw-and-apple-proraw-formats">Capturing photos in RAW and Apple ProRAW formats</a> · Apple Developer。</li>
+<li id="ref-apple-multicam"><a href="https://developer.apple.com/documentation/avfoundation/avcapturemulticamsession">AVCaptureMultiCamSession</a> · Apple Developer。</li>
+<li id="ref-android-camera"><a href="https://developer.android.com/reference/android/hardware/camera2/CameraCharacteristics">CameraCharacteristics</a> 与 <a href="https://developer.android.com/reference/android/hardware/camera2/CameraMetadata">CameraMetadata</a> · Android Developers。</li>
+<li id="ref-play"><a href="https://support.google.com/googleplay/android-developer/answer/11926878">Target API level requirements</a> · Google Play。</li>
+<li id="ref-android-release"><a href="https://developer.android.com/blog/posts/android-17-is-here">Android 17 release</a>、<a href="https://developer.android.com/blog/posts/prepare-your-app-for-the-resizability-and-orientation-changes-in-android-17">Android 17 orientation/resizability changes</a> 与 <a href="https://developer.android.com/about/versions/18/release-notes">Android 18 release notes</a> · Android Developers。</li>
+<li id="ref-motioncam"><a href="https://www.motioncamapp.com/ios">MotionCam iOS</a> 与 <a href="https://apps.apple.com/us/app/motioncam-pro-raw-capture/id6776989370">App Store 功能页</a>。</li>
+<li id="ref-halide"><a href="https://halide.cam/">Halide</a> · 官方产品页。</li>
+<li id="ref-lightroom"><a href="https://helpx.adobe.com/lightroom/mobile/add-and-capture-photos/capture-photos/capture-hdr-photos.html">Lightroom Mobile HDR capture</a> · Adobe Help。</li>
+</ol>
+<h2 id="quality">十二、报告质量自检与未完成事项</h2>
+<ul class="report-list">
+<li>论文来源已作为技术依据；没有把论文/Pixel 表现写成仓库实测。</li>
+<li>Android 已按“可安装 / 有 API 声明 / 实际打开 / 真机质量通过”区分兼容性。</li>
+<li>iOS 已明确“当前没有本项目支持”，并将 RAW Bayer、ProRAW、多摄、视频能力拆开判断。</li>
+<li>竞品表为公开功能定性比较，无未经实测的质量排名。</li>
+<li>本报告是基于仓库静态阅读与一手公开资料的架构/产品评估；本次没有在手机上运行 APK、没有执行完整构建/测试，也没有进行竞品同场景画质 benchmark。实施前需要按路线中的真机协议补齐这些证据。</li>
+</ul></article><footer class="doc-footer"><span>冻结快照日期：2026-12-22 · 基线 ab204da</span><span><a href="../index.html">返回文档总览 →</a></span></footer></div><aside class="page-toc" aria-label="本页目录"><div class="toc-title">本页目录</div><nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav></aside></div></main></div></body></html>

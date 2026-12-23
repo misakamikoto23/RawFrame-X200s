@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rawframe.local/schemas/movie-manifest.schema.json",
+  "title": "RawFrame Video Recording Manifest (movie.json)",
+  "description": "Metadata and telemetry written per SDR, RAW-to-Log, or HLG10 video recording.",
+  "type": "object",
+  "required": ["version", "mode"],
+  "properties": {
+    "schemaVersion": { "type": "string", "examples": ["1.0.0"] },
+    "version": { "type": "string", "examples": ["1.18.0"] },
+    "mode": {
+      "type": "string",
+      "description": "Video mode label (SDR, RFLOG, SLOG3, SLOG2, VLOG, LOGC3, HLG10)."
+    },
+    "codec": { "type": "string", "description": "Encoder MIME or profile name (H.264, HEVC, HEVC Main10)." },
+    "colorSpace": { "type": "string", "description": "Color primaries / gamut (e.g. BT.709, BT.2020)." },
+    "inputFormat": { "type": "string", "description": "Source camera format for RAW-to-Log recordings." },
+    "width": { "type": "integer", "minimum": 1 },
+    "height": { "type": "integer", "minimum": 1 },
+    "targetFps": { "type": "number", "minimum": 1 },
+    "renderFps": { "type": "number", "minimum": 0 },
+    "renderedFrames": { "type": "integer", "minimum": 0 },
+    "audioTrack": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether audio was recorded (false in 1.18.0 portable video)."
+    },
+    "lutBaked": {
+      "type": "boolean",
+      "default": false,
+      "description": "Always false for master Log captures; true only for exported graded copies."
+    },
+    "galleryUri": { "type": "string" }
+  },
+  "additionalProperties": true
+}

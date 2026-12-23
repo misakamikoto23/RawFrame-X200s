@@ -1,39 +1,14 @@
-# This workspace also contains captures, SDKs, signing files and vendor binaries.
-# Only the following source trees and selected reports belong in Git.
-/work/*
-!/work/x200-pro/
-!/work/probe/
-!/work/duet/
-!/work/duet2/
-!/work/ev/
-!/work/log/
-!/work/slog/
-!/work/raw/
-!/work/rawnext/
-!/work/rawcine/
-!/work/align_qa/
-!/work/sof3test/
-!/work/verifytest/
-/work/verifytest/mock/
-!/work/*.py
-!/work/compare.ff
-!/work/rawcine_build/
-/work/rawcine_build/*
-!/work/rawcine_build/chart.html
-!/work/rawcine_build/report.py
-!/work/rawcine_build/film_web/
-/work/rawcine_build/film_web/*
-!/work/rawcine_build/film_web/looks.html
+# RawFrame repository ignore rules.
+# Source code lives in apps/, core/, schemas/, tools/, docs/, research/, and archive/.
+# Local SDKs, signing credentials, captures, and build outputs stay outside Git.
 
-/outputs/*
-!/outputs/*.md
-!/outputs/RawFrame-4K30-report.html
-!/outputs/RawFrame-1.5.1-Export-Test.json
-
-# Do not track local credentials, media, caches or generated packages.
+# Local environment, build artifacts, and signing credentials
+.local/
+build/
 .env
 .env.*
 *_keys/
+work/
 *.pass
 *.jks
 *.keystore
@@ -42,19 +17,24 @@
 *.pfx
 *.key
 local.properties
+
+# Android / CMake / native / Python build outputs
 *.apk
 *.aab
 *.apks
 *.zip
 *.bundle
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 *.dex
 *.class
 *.dll
 *.so
+*.dylib
 *.exe
 *.o
 *.obj
+*.a
 *.pyc
 __pycache__/
 node_modules/
@@ -62,7 +42,15 @@ node_modules/
 .idea/
 .venv/
 .cxx/
-build/
+CMakeCache.txt
+CMakeFiles/
+cmake-build-*/
+Testing/
+
+# Unarchived test mocks
+archive/legacy-work/verifytest/mock/
+
+# Media, captures, and temporary files (never commit private photos/videos/logs)
 *.dng
 *.mp4
 *.mkv
@@ -76,6 +64,7 @@ build/
 *.png
 *.cube
 *.csv
+!docs/data/*.csv
 *.log
 *.raw
 *.bin

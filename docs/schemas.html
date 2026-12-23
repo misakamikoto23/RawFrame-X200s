@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11251f">
+  <meta name="description" content="原帧 RAW 版本化 JSON Schema 数据契约速查、统一主机测试回归命令及真机质量验证协议。">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>数据契约与测试验证 · 原帧 RAW 工程文档</title>
+  <link rel="stylesheet" href="assets/docs.css">
+  <script defer src="assets/site-manifest.js"></script>
+  <script defer src="assets/docs.js"></script>
+</head>
+<body data-doc-id="schemas" data-doc-root=".">
+  <a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+  <div class="site-shell">
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航栏"><a class="brand" href="index.html">返回文档总览</a></aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+          <nav class="breadcrumb" aria-label="面包屑导航"><ol><li><a href="index.html">工程文档</a></li><li><a href="schemas.html" aria-current="page">数据契约与测试验证</a></li></ol></nav>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
+          <span class="version-pill">Schemas 1.0.0 · Host QA</span>
+        </div>
+      </header>
+
+      <div class="page-layout">
+        <div class="content">
+          <header class="page-heading">
+            <p class="eyebrow">Data Contracts &amp; Quality Assurance</p>
+            <h1 id="main-content" tabindex="-1">数据契约与可复现验证体系</h1>
+            <p class="lede">将 <code>appVersion</code>、<code>coreVersion</code>、<code>schemaVersion</code> 三者解耦，用机器可读 JSON Schema 约束跨平台记录格式，并通过一条统一命令执行主机回归。</p>
+            <div class="doc-meta">
+              <span class="status-pill live">4 份 Schema 与统一主机测试已就绪</span>
+              <span class="tag">源码目录：schemas/ &amp; tools/</span>
+            </div>
+          </header>
+
+          <section class="section" id="contracts">
+            <div class="section-head">
+              <h2>四大 JSON Schema 契约速查</h2>
+              <p>以下字段均从 <code>PortableShot.java</code>、<code>PortableShift.java</code> 与 <code>DeviceCatalog.java</code> 实码抽离并规范化。</p>
+            </div>
+
+            <div class="tabs" data-tabs>
+              <div class="tablist" role="tablist" aria-label="数据契约分类">
+                <button type="button" class="tab-btn" role="tab" id="tab-capture" aria-selected="true">capture.json（拍摄清单）</button>
+                <button type="button" class="tab-btn" role="tab" id="tab-frames" aria-selected="false">frames.csv（逐帧时间表）</button>
+                <button type="button" class="tab-btn" role="tab" id="tab-movie" aria-selected="false">movie.json（录像元数据）</button>
+                <button type="button" class="tab-btn" role="tab" id="tab-cap" aria-selected="false">capability-report（能力报告）</button>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="tab-capture" id="panel-capture">
+                <div class="tab-panel-inner">
+                  <p>源文件：<a href="../schemas/capture-manifest.schema.json"><code>schemas/capture-manifest.schema.json</code></a>。记录整组照片的相机 ID、格式、传感器校准、连拍统计、超分配准与降级原因。</p>
+                  <div class="table-wrap">
+                    <table>
+                      <caption>capture.json 关键字段语义与版本规划</caption>
+                      <thead><tr><th scope="col">字段分组</th><th scope="col">关键字段</th><th scope="col">说明与单位</th></tr></thead>
+                      <tbody>
+                        <tr><td>版本与身份</td><td><code>schemaVersion</code> / <code>coreVersion</code> / <code>version</code> / <code>platform</code> / <code>id</code></td><td>分离应用、算法与契约版本；<code>id</code> 形如 <code>PORT_YYYYMMDD_HHMMSS_SSS</code>。</td></tr>
+                        <tr><td>输入与校准</td><td><code>format</code> / <code>width</code> / <code>height</code> / <code>cfa</code> / <code>whiteLevel</code> / <code>blackLevel[4]</code></td><td><code>cfa</code> 枚举 0=RGGB, 1=GRBG, 2=GBRG, 3=BGGR；保留 <code>.raw</code> 离线恢复所需元数据。</td></tr>
+                        <tr><td>连拍节奏</td><td><code>burstDepth</code> / <code>captureFps</code> / <code>meanIntervalMs</code> / <code>maxIntervalMs</code> / <code>burstFallback</code></td><td>基于相邻已保存帧的传感器时间戳计算，不含末帧后置融合耗时。</td></tr>
+                        <tr><td>超分与回退</td><td><code>shiftEngine</code> / <code>shiftAccepted</code> / <code>shiftSupportPercent</code> / <code>shiftPhaseCoverage</code> / <code>shiftFallback</code></td><td>明确区分 <code>native-grid</code>、<code>java-affine</code> 与未来 <code>core-c-abi</code>，记录每帧拒帧原因。</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="tab-frames" id="panel-frames" hidden="until-found">
+                <div class="tab-panel-inner">
+                  <p>源文件：<a href="../schemas/frame-record.schema.json"><code>schemas/frame-record.schema.json</code></a>。严格对应 <code>PortableShot.java</code> 输出的 21 列 UTF-8 CSV。</p>
+                  <div class="card-grid">
+                    <article class="card span-6">
+                      <div class="card-kicker">Timing &amp; Exposure</div>
+                      <h3>时间戳与曝光配对</h3>
+                      <p class="subtle"><code>index</code>、<code>file</code>、<code>image_timestamp_ns</code>、<code>metadata_timestamp_ns</code>、<code>metadata_available</code>、<code>iso</code>、<code>exposure_ns</code>、<code>frame_duration_ns</code>。</p>
+                    </article>
+                    <article class="card span-6">
+                      <div class="card-kicker">Layout &amp; Focus</div>
+                      <h3>步幅、动态电平与对焦</h3>
+                      <p class="subtle"><code>source_row_stride</code>、<code>source_pixel_stride</code>、<code>dynamic_white</code>、<code>dynamic_black</code>、<code>wb_gains</code>、<code>neutral_color</code>、<code>storage</code>、<code>bytes</code>、<code>dng_error</code>、<code>af_mode</code>、<code>af_state</code>、<code>focus_diopters</code>、<code>lens_state</code>。</p>
+                    </article>
+                  </div>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="tab-movie" id="panel-movie" hidden="until-found">
+                <div class="tab-panel-inner">
+                  <p>源文件：<a href="../schemas/movie-manifest.schema.json"><code>schemas/movie-manifest.schema.json</code></a>。覆盖通用 SDR、RAW→Log（8 位）与 HLG10 录像。</p>
+                  <ul class="list-compact">
+                    <li><code>mode</code>：<code>SDR</code> / <code>RFLOG</code> / <code>SLOG3</code> / <code>SLOG2</code> / <code>VLOG</code> / <code>LOGC3</code> / <code>HLG10</code>。</li>
+                    <li><code>targetFps</code> vs <code>renderFps</code>：区分编码目标与实际提交给编码器的平均速率，不掩盖丢帧。</li>
+                    <li><code>lutBaked</code>：原始 Log 录制恒为 <code>false</code>，避免后期用户重复套用还原 LUT。</li>
+                    <li><code>audioTrack</code>：1.18.0 通用录像默认 <code>false</code>（无声 MP4），供后续加入录音功能时向前兼容。</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="tab-cap" id="panel-cap" hidden="until-found">
+                <div class="tab-panel-inner">
+                  <p>源文件：<a href="../schemas/capability-report.schema.json"><code>schemas/capability-report.schema.json</code></a>。用于把 Android <code>DeviceCatalog</code> 与未来 iOS 探针统一导出为不含照片的脱敏 JSON。</p>
+                  <ul class="list-compact">
+                    <li><strong>证据分级字段</strong>：<code>evidenceLevel</code> 显式区分 <code>declared-only</code>、<code>session-opened</code>、<code>short-burst-verified</code>、<code>full-qa-verified</code>。</li>
+                    <li><strong>逐镜头能力</strong>：同时记录 <code>bayerRawAvailable</code> 与 <code>appleProRawAvailable</code>，防止混淆。</li>
+                    <li><strong>原因式状态</strong>：每个模式记录 <code>status</code>（PASS/PARTIAL/FAIL/UNKNOWN/UNSUPPORTED）及可读 <code>reason</code>。</li>
+                    <li><strong>Android 声明报告：</strong>设备检测 → 导出脱敏 JSON，写入 <code>Download/RawFrame/Diagnostics/</code>。当前只生成 <code>declared-only</code>；候选模式为 <code>PARTIAL</code>，不符合当前准入的模式为 <code>UNSUPPORTED</code>。不会把开流或拍摄结果自动推断为 PASS。<code>rawFormats</code> 的帧时未知为 null，存储位数不等于有效位深。</li>
+                    <li><strong>兼容扩展：</strong>可选 <code>unavailableLenses[]</code> 收录无法取得参数或缺少朝向的条目（<code>cameraId</code>、可选 <code>physicalId</code> 和固定 <code>reason</code>），而非猜测朝向或 Bayer。独立公开的 ID 只列一次；逻辑相机下未直接公开的镜头使用父 ID + 物理 ID。</li>
+                    <li><strong>隐私：</strong>白名单只含版本、生成时间、厂商/型号、系统发行版本及 Build.ID、运行内存类别与相机特性。仅保留短数字通道号，其他 ID 在单份报告中使用别名。不会复制本地状态文字、异常正文、路径、序列号、系统指纹、媒体或坐标。剪贴板与文件使用同一序列化器，无后台上传。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="host-tests">
+            <div class="section-head">
+              <h2>统一主机回归命令</h2>
+              <p>无需连接手机或安装 Android SDK，在 macOS / Linux / Windows 上一条命令完成核心回归。</p>
+            </div>
+            <pre class="code-block" role="region" aria-label="主机测试运行命令" tabindex="0"><code># 默认快速全量回归（约 25 秒）：
+#   1) core/ CMake + CoreAbiTest
+#   2) ShiftDynamicAlignTest / ShiftDynamicMergeTest / ShiftHighlightTest
+#   3) 12 项零 SDK 纯 Java 单测（自动适配 JDK 8 与 JDK 17+）
+#   4) 4 份 JSON Schema 语法与元信息 + 12 份 Python 脚本语法检查
+#   5) HTML 文档全站链接、锚点、标题层级与 Manifest 严格校验
+python3 tools/run_host_tests.py --strict-docs
+
+# 可选：附加高内存全分辨率 ShiftAlignTest / ShiftMergeTest --all-full（约需 1.7 GiB RAM）
+python3 tools/run_host_tests.py --full --strict-docs
+
+# 单独运行 Resolve 还原脚本测试与文档校验
+python3 tools/resolve/test_resolve.py
+python3 tools/check_docs.py --strict-manifest</code></pre>
+          </section>
+
+          <section class="section" id="continuous-integration">
+            <div class="section-head">
+              <h2>持续集成的验证范围</h2>
+              <p><a href="../.github/workflows/ci.yml">GitHub Actions 工作流</a>在每次推送和拉取请求更新时运行。两个作业互不依赖，均只读仓库，摘要分别列出执行结果与未运行的真机测试。</p>
+            </div>
+            <ul class="list-compact">
+              <li><strong>主机合成：</strong>Ubuntu 24.04 / JDK 17，先确认 CMake、CTest、Java 与 Node 可用，避免可选工具缺失导致静默跳过。执行 <code>python3 tools/run_host_tests.py --strict-docs</code> 和 <code>python3 tools/resolve/test_resolve.py</code>。Resolve 使用模拟接口，不要求安装显影软件。</li>
+              <li><strong>Android 包：</strong>校验 Wrapper，按<a href="architecture.html#android-build">固定版本安装 SDK</a>，运行 <code>./gradlew assembleDebug lint</code>，并走旧兼容命令构建纯 Java 包。运行器使用临时 Debug 证书；不需要仓库 Secret，不发布 APK。</li>
+            </ul>
+            <pre class="code-block" role="region" aria-label="Android 包复检命令" tabindex="0"><code># 在 PATH 中放入 SDK Build Tools 36.0.0 与 GNU readelf，或在主机编译器之后追加 NDK 的 bin 目录
+python3 tools/check_android_apk.py apps/android/build/outputs/apk/debug/android-debug.apk
+python3 apps/android/build.py --portable-only
+python3 tools/check_android_apk.py --portable-only build/android/RawFrame-portable.apk</code></pre>
+            <p>脚本核验 APK 合并清单（包名、入口、min/target SDK、竖屏限制）、签名、ZIP 16 KiB 对齐、原生库精确清单以及每个 ELF 的 LOAD 段对齐。绿灯不代表已连接手机、已用原签名覆盖安装、RAW 输出正确或第三方 DNG 显影通过。设备升级证据仍按下述协议记录。</p>
+          </section>
+
+          <section class="section" id="device-protocol">
+            <div class="section-head">
+              <h2>实机验证协议（Phase 1 必过清单）</h2>
+              <p>任何机型在 <a href="compatibility.html">设备兼容矩阵</a> 升级为“已有实测 PASS”前，必须完成以下 5 步：</p>
+            </div>
+            <div class="card-grid">
+              <article class="card span-6">
+                <div class="card-kicker">Step 1–3 · Functionality</div>
+                <h3>探测、开流与中断安全</h3>
+                <ol class="list-compact">
+                  <li><strong>逐镜头探针</strong>：导出结构化能力报告，记录完整型号、地区 SKU 与系统 Build。</li>
+                  <li><strong>短拍与连拍测速</strong>：在日光静物下分别以“兼容 / 自动 / 高速”各拍 16 张，核对 <code>meanIntervalMs</code>、<code>maxIntervalMs</code> 与 <code>burstFallback</code>。</li>
+                  <li><strong>异常恢复演练</strong>：拍摄中按快门中止、切后台、模拟低空间，核验已写入单帧 RAW 完整保留且无僵尸 <code>IS_PENDING</code> 媒体项。</li>
+                </ol>
+              </article>
+              <article class="card span-6">
+                <div class="card-kicker">Step 4–5 · Quality &amp; Interop</div>
+                <h3>同场景画质对照与 DNG 互操作</h3>
+                <ol class="list-compact">
+                  <li><strong>标准场景组</strong>：覆盖斜边分辨率卡 / 印刷细字、窗边大光比静物、低光暗部与含局部运动主体（树叶/行人）四类场景，记录 <code>shiftAccepted</code>、<code>shiftSupportPercent</code>、融合耗时与鬼影。</li>
+                  <li><strong>第三方显影核验</strong>：将输出 Linear DNG 与单帧 DNG 在 Lightroom / RawTherapee / Darktable / rawpy 中打开，核对方向、白平衡、BaselineExposure 与色彩无明显偏色。</li>
+                </ol>
+              </article>
+            </div>
+          </section>
+
+          <nav id="doc-pager" class="pager" aria-label="相邻文档导航"></nav>
+          <footer class="doc-footer">
+            <span>主机回归脚本：<code>tools/run_host_tests.py</code></span>
+            <span><a href="adr/index.html">下一步：架构决策记录（ADR） →</a></span>
+          </footer>
+        </div>
+
+        <aside class="page-toc" aria-label="本页目录">
+          <div class="toc-title">本页目录</div>
+          <nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

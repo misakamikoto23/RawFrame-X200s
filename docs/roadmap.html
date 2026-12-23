@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11251f">
+  <meta name="description" content="原帧 RAW 后续详细工作计划：融合 Codex 工程基线路线与竞品/用户体验改进的分阶段任务、验收门控与依赖关系。">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>后续详细工作计划 · 原帧 RAW 工程文档</title>
+  <link rel="stylesheet" href="assets/docs.css">
+  <script defer src="assets/site-manifest.js"></script>
+  <script defer src="assets/docs.js"></script>
+</head>
+<body data-doc-id="roadmap" data-doc-root=".">
+  <a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+  <div class="site-shell">
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航栏"><a class="brand" href="index.html">返回文档总览</a></aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+          <nav class="breadcrumb" aria-label="面包屑导航"><ol><li><a href="index.html">工程文档</a></li><li><a href="roadmap.html" aria-current="page">后续详细工作计划</a></li></ol></nav>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
+          <span class="version-pill">Phase 1 · Android · 2026-12</span>
+        </div>
+      </header>
+
+      <div class="page-layout">
+        <div class="content">
+          <header class="page-heading">
+            <p class="eyebrow">Integrated Engineering &amp; Product Roadmap</p>
+            <h1 id="main-content" tabindex="-1">后续详细工作计划（工程基线 × 体验升级）</h1>
+            <p class="lede">将 Codex 提出的四阶段长期架构路线（先稳 Android 基线 → 泛设备验证 → 共享核心与 iOS POC → 产品扩展）与真码审计得出的 UX/易用性改进深度融合，形成按阶段门控推进的可执行任务表。</p>
+            <div class="doc-meta">
+              <span class="status-pill live">动态追踪 · 随里程碑实时勾选</span>
+              <span class="tag">承接：Codex 2026-12-22 评估 + 目录重构</span>
+            </div>
+          </header>
+
+          <section class="section" id="tracks">
+            <div class="section-head">
+              <h2>四阶段总览</h2>
+              <p>每个阶段由客观可测的“出口门控”决定是否进入下一阶段，不以主观“重构完成”结项。</p>
+            </div>
+            <div class="roadmap-grid">
+              <article class="phase-card">
+                <small>Phase 0 · 本地验收通过</small>
+                <h3>可维护基线与构建现代化</h3>
+                <ul>
+                  <li>✅ 目录重构、C ABI 1.0、Schema 与主机测试已落地</li>
+                  <li>✅ Gradle + NDK/CMake 迁移；同证书覆盖已在模拟器验证</li>
+                  <li>✅ GitHub Actions 主机回归、Android Debug 与 Lint 工作流</li>
+                  <li>✅ Target API 37、旋转与多窗口模拟器验证</li>
+                </ul>
+              </article>
+              <article class="phase-card active">
+                <small>Phase 1 · 泛设备与 UX</small>
+                <h3>Android 泛设备稳定 + P0 UX 重构</h3>
+                <ul>
+                  <li>多 OEM 真机矩阵实测（X200s / Ace 2 / Xperia / Pixel 等）</li>
+                  <li>✅ 内联参数、EV 快调与四项取景辅助</li>
+                  <li>✅ 设备能力卡与脱敏 JSON；继续后台融合队列</li>
+                  <li>Linear DNG 主流显影器色彩互操作验证</li>
+                </ul>
+              </article>
+              <article class="phase-card gated">
+                <small>Phase 2 · 门控推进</small>
+                <h3>Core 生产接入 + iOS Bayer POC</h3>
+                <ul>
+                  <li>Android JNI 统一委托 <code>rawframe_core.h</code></li>
+                  <li>Core 支持带步幅输入 + P1 运动去鬼影/IMU 先验</li>
+                  <li>iOS Swift 探针 + 单帧 Bayer RAW 采集与离线融合</li>
+                  <li>3–4 台代表性 iPhone 重复实拍决策门控</li>
+                </ul>
+              </article>
+              <article class="phase-card gated">
+                <small>Phase 3 · 跨端扩展</small>
+                <h3>按证据开放 iOS 与生态扩展</h3>
+                <ul>
+                  <li>若 iPhone 连拍达标则开放机内 SR Beta</li>
+                  <li>否则优先交付桌面/iOS 离线 RAW 融合工作台</li>
+                  <li>历史页 A/B 对比热力图、自定义 .cube 与可选音轨</li>
+                  <li>每季度 SDK/商店政策/设备回归例行维护</li>
+                </ul>
+              </article>
+            </div>
+          </section>
+
+          <section class="section" id="milestones">
+            <div class="section-head">
+              <h2>详细任务拆解与验收门控</h2>
+              <p>可按阶段或当前状态筛选；每完成一项即同步更新本表与 <a href="changelog.html">变更日志</a>。</p>
+            </div>
+
+            <div class="filter-bar" data-filter-group="tasks">
+              <label for="task-phase">阶段</label>
+              <select id="task-phase" data-filter-key="phase">
+                <option value="all">全部阶段</option>
+                <option value="p0">Phase 0 · 基线</option>
+                <option value="p1">Phase 1 · Android &amp; UX</option>
+                <option value="p2">Phase 2 · Core &amp; iOS POC</option>
+                <option value="p3">Phase 3 · 扩展</option>
+              </select>
+              <label for="task-status">状态</label>
+              <select id="task-status" data-filter-key="status">
+                <option value="all">全部状态</option>
+                <option value="done">已完成</option>
+                <option value="progress">进行中 / 下一步</option>
+                <option value="planned">待启动</option>
+              </select>
+              <span class="filter-count" data-filter-count></span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <caption>原帧 RAW 详细分阶段工程与体验工作计划</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">编号</th>
+                    <th scope="col">阶段</th>
+                    <th scope="col">任务内容与交付物</th>
+                    <th scope="col">工作线</th>
+                    <th scope="col">验收标准（Definition of Done）</th>
+                    <th scope="col">状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr data-filter-item="tasks" data-phase="p0" data-status="done">
+                    <td><strong>T0.1</strong></td>
+                    <td>Phase 0</td>
+                    <td>目录分层重构（<code>apps/</code>、<code>core/</code>、<code>schemas/</code>、<code>tools/</code>、<code>archive/</code>）、C ABI v1.0 与统一主机回归脚本</td>
+                    <td>工程架构</td>
+                    <td><code>python3 tools/run_host_tests.py --strict-docs</code> 全量通过，签名向后兼容。</td>
+                    <td><span class="state done">已完成</span></td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p0" data-status="done">
+                    <td><strong>T0.2</strong></td>
+                    <td>Phase 0</td>
+                    <td>文档门户 2.0 重组（单一真相源、<code>site-manifest.js</code>、全站搜索、ADR 中心、<code>AGENTS.md</code> 随改随更协议）</td>
+                    <td>文档治理</td>
+                    <td><code>tools/check_docs.py --strict-manifest</code> 0 错误，浏览器视觉与交互核验通过。</td>
+                    <td><span class="state done">已完成</span></td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p0" data-status="done">
+                    <td><strong>T0.3</strong></td>
+                    <td>Phase 0</td>
+                    <td><strong>Android 构建迁移至 Gradle + AGP + NDK/CMake</strong>（保留 Java 源码与包名，支持 macOS / Linux / Windows 跨平台一键构建；签名 keystore 通过环境变量/本地属性外置）</td>
+                    <td>工程架构</td>
+                    <td>任意干净机器运行 <code>./gradlew assembleDebug lint</code> 成功，APK 可覆盖安装原签名包；<a href="adr/index.html#adr-0005">ADR-0005</a>。</td>
+                    <td><span class="state done">迁移完成</span><br>macOS 干净构建、模拟器同证书覆盖通过；非原机原密钥。</td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p0" data-status="done">
+                    <td><strong>T0.4</strong></td>
+                    <td>Phase 0</td>
+                    <td><strong>新增 CI 工作流（GitHub Actions）</strong>：推送与 PR 自动运行 <code>core/</code> CTest、纯 Java 单测、Resolve、Gradle Debug 构建 + Lint、APK 检查及严格文档校验。</td>
+                    <td>工程架构</td>
+                    <td>CI 绿灯可复现；<a href="schemas.html#continuous-integration">验证摘要</a>清晰区分“主机合成测试”与“未运行的真机测试”。</td>
+                    <td><span class="state done">工作流已落地</span><br>本地 act 两作业通过；远端运行待推送。</td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p0" data-status="done">
+                    <td><strong>T0.5</strong></td>
+                    <td>Phase 0</td>
+                    <td><strong>升级 <code>targetSdkVersion</code> 至 API 37</strong> 并解除历史页/检测页硬编码竖屏限制，验证平板与折叠屏旋转/多窗布局</td>
+                    <td>平台合规</td>
+                    <td>满足 Play API 36/37 政策；大屏旋转切换不崩溃、相机预览宽高比不拉伸。</td>
+                    <td><span class="state done">模拟器验收通过</span><br>API 30 / 37；非 OEM 实测或上架结论。</td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p1" data-status="done">
+                    <td><strong>T1.1</strong></td>
+                    <td>Phase 1</td>
+                    <td><strong>可视化设备能力体检卡 + 脱敏 JSON 导出</strong>：升级 <code>DeviceCatalog.show()</code>，按物理镜头展示绿/黄/灰卡片与禁用原因，一键导出符合 <code>capability-report.schema.json</code> 的报告</td>
+                    <td>体验 UX (P0)</td>
+                    <td>导出文件通过 JSON Schema 校验且不含任何照片/定位/设备隐私标识。</td>
+                    <td><span class="state done">已完成</span><br>三套模拟器导出通过 Schema 与隐私检查；仅声明。</td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p1" data-status="done">
+                    <td><strong>T1.2</strong></td>
+                    <td>Phase 1</td>
+                    <td><strong>通用模式交互重构（去弹窗化）</strong>：替换 <code>PortableActivity</code> 中 9 处阻塞式 <code>AlertDialog</code> 为底部内联半透明浮层与 EV 拇指滑杆，补齐九宫格、水平仪、直方图与高光斑马纹</td>
+                    <td>体验 UX (P0)</td>
+                    <td>调节 EV、LUT、连拍模式时不遮挡取景画面；核心参数操作步数从 2–3 步降至 1 步。</td>
+                    <td><span class="state done">模拟器验收通过</span><br><a href="product-ux.html#inline-controls">内联参数</a>与<a href="product-ux.html#finder-guides">取景辅助</a>；实机负载待测。</td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p1" data-status="progress">
+                    <td><strong>T1.3</strong></td>
+                    <td>Phase 1</td>
+                    <td><strong>采集与融合解耦：后台合成队列（Foreground Service）与失败重试</strong>；并在 <code>capture.json</code> 写入 <code>schemaVersion</code> / <code>coreVersion</code></td>
+                    <td>体验 UX (P0)</td>
+                    <td>拍完 16/48 张原片立即解锁下一拍；杀进程/低空间不丢原片，历史页可幂等重跑合成；立 ADR-0006。</td>
+                    <td><span class="state progress">下一步</span></td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p1" data-status="planned">
+                    <td><strong>T1.4</strong></td>
+                    <td>Phase 1</td>
+                    <td><strong>多品牌真机矩阵验证与 DNG 互操作审计</strong>：按实机协议完成 vivo X200s、OnePlus Ace 2、Sony Xperia 5 III 及至少 1–2 台 Pixel/Samsung 基线测试</td>
+                    <td>设备验证</td>
+                    <td>各机型每镜头写入 <a href="compatibility.html">兼容矩阵</a>；Linear DNG 在 Lightroom / RawTherapee / rawpy 验证通过；立 ADR-0007。</td>
+                    <td><span class="state planned">待启动</span></td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p1" data-status="planned">
+                    <td><strong>T1.5</strong></td>
+                    <td>Phase 1</td>
+                    <td><strong>场景预设 + 拍前预算胶囊 + 手持微位移引导环</strong>：整合现有空间估算与陀螺仪统计为直观拍摄前/中提示</td>
+                    <td>体验 UX (P1)</td>
+                    <td>首次用户 30 秒内能正确完成一组 16 张超分试拍并看懂成片质量提示。</td>
+                    <td><span class="state planned">待启动</span></td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p2" data-status="planned">
+                    <td><strong>T2.1</strong></td>
+                    <td>Phase 2</td>
+                    <td><strong>Android JNI 全面收口至 <code>core/include/rawframe_core.h</code></strong>，并扩展 C ABI v1.1 支持任意行步幅（<code>row_stride_bytes</code>）与批量对齐接口</td>
+                    <td>共享核心</td>
+                    <td><code>NativeShiftCompareTest</code> 10 组序列输出与 1.18.0 像素级一致；JNI 层退化为纯薄封装。</td>
+                    <td><span class="state planned">待启动</span></td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p2" data-status="planned">
+                    <td><strong>T2.2</strong></td>
+                    <td>Phase 2</td>
+                    <td><strong>算法增强：IMU 旋转先验 + 运动主体自适应去鬼影</strong>（在 <code>core/</code> 统一实现并建立含动态主体的测试集）</td>
+                    <td>计算摄影 (P1)</td>
+                    <td>动态场景鬼影面积显著下降且静态细节不退化，形成 <code>research/experiments/EXP-*.html</code> 报告。</td>
+                    <td><span class="state planned">待启动</span></td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p2" data-status="planned">
+                    <td><strong>T2.3</strong></td>
+                    <td>Phase 2</td>
+                    <td><strong>iOS Technical POC（<code>apps/ios/</code>）</strong>：建立 Swift + AVFoundation 工程，实现逐镜头 Bayer RAW vs ProRAW 探针、单帧 Bayer DNG 导出、Swift Bridging 调用 <code>rawframe_core.h</code> 离线融合</td>
+                    <td>iOS 验证</td>
+                    <td>在 3–4 台不同代际 iPhone 上完成 3 轮重复实测，产出真实能力报告与连拍间隔基准；立 ADR-0008。</td>
+                    <td><span class="state planned">待启动</span></td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p3" data-status="planned">
+                    <td><strong>T3.1</strong></td>
+                    <td>Phase 3</td>
+                    <td><strong>iOS 产品形态决策门控</strong>：若 Bayer RAW 连拍节奏与覆盖达标 → 开放 iPhone 机内 SR Beta；若受系统限频 → 交付 iOS RAW 采集/管理器 + 桌面/iPad 共享 Core 离线融合工作台</td>
+                    <td>跨端产品</td>
+                    <td>以实测数据为唯一决策依据，避免承诺不达标的机内体验。</td>
+                    <td><span class="state planned">门控等待</span></td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p3" data-status="planned">
+                    <td><strong>T3.2</strong></td>
+                    <td>Phase 3</td>
+                    <td><strong>历史页 1:1 A/B 滑动对比 + 覆蓋热力图、自定义 <code>.cube</code> LUT 导入与通用录像可选音轨</strong></td>
+                    <td>体验 UX (P1)</td>
+                    <td>成片检验闭环在端内完成；音频与视频时间戳同步通过长录校验。</td>
+                    <td><span class="state planned">待启动</span></td>
+                  </tr>
+                  <tr data-filter-item="tasks" data-phase="p3" data-status="planned">
+                    <td><strong>T3.3</strong></td>
+                    <td>Phase 3</td>
+                    <td><strong>桌面端离线融合 CLI/工具 + 季度平台例行巡检</strong>（Android 18 / 新版 iOS / Play 与 App Store 规则复核）</td>
+                    <td>长期维护</td>
+                    <td>跨平台 <code>capture.json</code> 可互通融合；每季度更新兼容矩阵与变更日志。</td>
+                    <td><span class="state planned">待启动</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="empty-state" data-filter-empty="tasks">当前筛选条件下没有任务项。</p>
+          </section>
+
+          <section class="section" id="gates-summary">
+            <div class="section-head">
+              <h2>关键决策闸门（Go / No-Go Gates）</h2>
+              <p>遇到以下任一阻断条件时立即按回退策略收敛范围。</p>
+            </div>
+            <div class="callout">
+              <p><strong>核心闸门规则：</strong>① 未完成 Gradle + CI 与 <code>core/</code> C ABI 收口前，不启动全量 iOS UI 开发；② 若多台 iPhone 实测 Bayer RAW 连拍帧率或元数据无法稳定形成亚像素覆盖，立即停止“Android/iOS 机内 SR 功能对等”假设，转向“iOS 高质量 RAW 单拍/导入 + 共享 Core 桌面/离线超分”高价值路线；③ 任何新版本发布必须同步更新 <code>docs/changelog.html</code> 与 <code>docs/compatibility.html</code>。</p>
+            </div>
+          </section>
+
+          <nav id="doc-pager" class="pager" aria-label="相邻文档导航"></nav>
+          <footer class="doc-footer">
+            <span>计划随执行进度动态调整 · 结合 Codex 2026-12-22 评估与 1.18.0 UX 审计</span>
+            <span><a href="research/index.html">下一步：研究资料与历史归档 →</a></span>
+          </footer>
+        </div>
+
+        <aside class="page-toc" aria-label="本页目录">
+          <div class="toc-title">本页目录</div>
+          <nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

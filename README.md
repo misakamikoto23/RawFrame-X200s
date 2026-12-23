@@ -1,35 +1,68 @@
-# 原帧 RAW · 通用 Camera2 与 vivo X200s 相机实验
+# 原帧 RAW · 通用 Camera2、多帧 Bayer 超分与 vivo X200s 相机工程
 
-当前开发版本为 **原帧 RAW 1.18.0**，应用包名为 `lab.x200s.raw`，最低支持 Android 11。通用模式按镜头匹配 RAW、JPEG、三张 HDR、16 / 32 / 64 张超分、48 张 HDR 超分，以及 SDR、RAW 转 Log 和 HLG10 录像。RAW 转 Log 可使用 H.264 或 HEVC，编码输入为 8 位。X200s 专用模式保留 10 位 Log、LUT 监看和原有多帧超分。通用模式使用 C++ 多尺度配准、局部运动网格和全分辨率线性 DNG / JPEG，保留点按对焦及 LUT 监看。已通过桌面合成 RAW 与 JNI 测试。OnePlus Ace 2 与 Xperia 5 III 仍待真机验证。
+## 文档门户（推荐入口）
 
-## 从这里开始
+项目总览、竞品与体验设计、设备兼容矩阵、系统架构与目录规范、JSON Schema、架构决策（ADR）、后续详细工作计划以及研究归档集中在 **[HTML 工程文档](docs/index.html)**（本地双击即开，零构建、零外部 CDN，支持 `/` 全站搜索）。
 
-- [通用相机使用指南](work/rawcine/COMPATIBILITY.md) 介绍首次检测、RAW 格式匹配、连拍速度与间隔测量、HDR 与超分拍摄、Log 和 HLG10 录像。
-- [拍摄历史与摇摇乐](work/rawcine/SHIFT.md) 介绍分组管理、原片备份、清理范围和 X200s 多帧拍摄。
-- [拍摄、回放与 LUT 导出指南](work/rawcine/README.md) 介绍如何保留 Log 原片并导出调色副本。
-- [RF-Log v1 达芬奇还原助手](work/rawcine/tools/resolve/README.md) 可在调色页读取 MP4 内嵌标记，经确认套用 Soft 709。
-- [X200s 防抖控制与回读](work/rawcine/X200s-OIS.md) 整理光学和电子防抖的控制边界。
-- [主应用源码](work/rawcine/) 包含 Camera2 采集、RAW 写入、Log 录制、实时监看与 4K 10 位导出。
-- [离线 LUT 预览](work/rawcine_build/film_web/looks.html) 可在本地浏览器打开。50D、500T、K64 是自制风格近似。
-- [合成素材导出测试](outputs/RawFrame-1.5.1-Export-Test.json)、[长录测试](outputs/RawFrame-4K30-report.html) 和 [4K60 分析](outputs/X200s-4K60分析.md) 记录了各自测试条件下的结果。历史报告对应当时的应用版本。
+- 详细维护与研究文档一律维护在 `docs/`（HTML-first），随项目推进同步演进；协作与同步规则见 [AGENTS.md](AGENTS.md)。
+- 历史版本的 Markdown 指南与早期实验原型已只读归档在 `archive/`，完整检索索引见 [研究资料与历史归档](docs/research/index.html)。
 
-## Windows 构建与验证
+---
 
-在仓库根目录使用 Python 3 运行 `python work/rawcine/build.py`。设置 `JAVA_HOME` 指向 JDK 17，`ANDROID_HOME` 指向装有 Android 35 平台和 Build Tools 35.0.0 的 SDK，`LLVM_BIN` 指向包含 `clang++.exe` 和 `ld.lld.exe` 的目录。追加 `--portable-only` 可跳过所有原生库，构建 Java 兼容测试包。具体依赖和输出路径见 [构建脚本](work/rawcine/build.py)。
+## 当前基线
 
-**覆盖安装需要原签名。** 仓库不含签名密钥。换电脑时先从自己的安全备份恢复原有的 `work/raw_keys/`。缺少原密钥时，构建脚本生成的新签名无法覆盖手机上的旧版。
+- **Android 主应用**：**原帧 RAW 1.18.0**（包名 `lab.x200s.raw`，`minSdkVersion=30`，源码位于 [apps/android/](apps/android/)）。通用模式按镜头匹配 RAW、JPEG、三张 HDR、16 / 32 / 64 张多帧超分、48 张 HDR 超分及 SDR / RAW→Log（8 位）/ HLG10 录像，支持 C++ 多尺度局部配准、点按对焦与预览端 LUT 监看；vivo X200s 专用路径保留 4K 10 位 Log、LUT 导出与原有多帧超分。OnePlus Ace 2 与 Sony Xperia 5 III 仍待真机验证。
+- **共享 C++ 核心**：`core/` v1.0.0（[rawframe_core.h](core/include/rawframe_core.h)），零 JNI/平台依赖，已通过 CMake + CTest 主机合成回归。
+- **iOS / iPadOS**：当前**尚未实现**（[apps/ios/](apps/ios/) 仅为 Phase 2 技术验证占位）。
 
-可运行 `python work/rawcine/tools/check_looks.py` 在电脑上核对 LUT 预览与导出算法。帧率测试见 [RetroClockTest.java](work/rawcine/tools/RetroClockTest.java)。
+## 仓库目录结构
 
-## 实验项目
-
-| 目录 | 内容 |
+| 目录 | 职责 |
 | --- | --- |
-| `work/x200-pro`、`work/probe` | HDR 原型与 Camera2 能力检测 |
-| `work/duet`、`work/duet2`、`work/ev` | 双摄录制、融合与独立曝光实验 |
-| `work/log`、`work/slog` | Log 处理与编码测试 |
-| `work/raw`、`work/rawnext` | 早期 RAW 录制与存储实验 |
-| `work/align_qa`、`work/sof3test`、`work/verifytest` | 对齐、无损压缩与文件校验测试 |
-| `outputs` | 各阶段使用说明和测试报告 |
+| [apps/android/](apps/android/) | Android 1.18.0 主产品应用（Java、Camera2、JNI、构建与单测） |
+| [apps/ios/](apps/ios/) | Phase 2 iOS POC 占位（待 Bayer RAW 探针启动） |
+| [core/](core/) | 跨平台共享 C++17 Bayer 多帧配准/融合核心、稳定 C ABI 与 CMake 测试 |
+| [schemas/](schemas/) | 版本化 JSON Schema（`capture.json`、`frames.csv`、`movie.json`、设备能力报告） |
+| [tools/](tools/) | 统一主机测试入口、文档校验器、离线 [LUT 预览](tools/lut-preview/looks.html)、[Resolve 还原助手](tools/resolve/README.md) 与报告生成器 |
+| [docs/](docs/) | HTML 工程文档门户（单一真相源，由 `docs/assets/site-manifest.js` 驱动） |
+| [research/experiments/](research/experiments/) | 受控新实验记录区（`EXP-YYYYMMDD-*.html`） |
+| [archive/](archive/) | 只读冻结归档：`legacy-work/`（早期原型）与 `legacy-outputs/`（v1.2–v1.18.0 历史指南与实测） |
 
-实拍素材、手机原厂应用、签名文件、SDK、APK 和构建缓存均未归档。部分历史分析脚本需要另备本机测试数据。
+## 常用验证与构建命令
+
+### 1. 主机统一回归（macOS / Linux / Windows，无需手机或 Android SDK）
+
+```bash
+python3 tools/run_host_tests.py --strict-docs
+```
+
+覆盖：`core/` CMake + `CoreAbiTest`、C++ 动态配准/融合/高光回归、12 项纯 Java 单测、4 份 JSON Schema、Python 脚本语法与 HTML 文档全站链接/锚点/Manifest 校验。加 `--full` 可附跑全分辨率 `ShiftAlignTest` / `ShiftMergeTest`。
+
+单独运行文档校验或 Resolve 脚本单测：
+
+```bash
+python3 tools/check_docs.py --strict-manifest
+python3 tools/resolve/test_resolve.py
+```
+
+### 2. Android Debug 构建（macOS / Linux / Windows）
+
+配置 JDK 17（`JAVA_HOME`）与 Android SDK（`ANDROID_HOME` 或根目录 `local.properties` 的 `sdk.dir`），在仓库根目录运行：
+
+```bash
+sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" "ndk;28.2.13676358" "cmake;3.22.1"
+./gradlew assembleDebug lint
+```
+
+Windows 使用 `gradlew.bat`。产物：`apps/android/build/outputs/apk/debug/android-debug.apk`。旧命令 `python3 apps/android/build.py [--portable-only]` 已转调 Wrapper，保留旧输出名与 `RAWFRAME_BUILD_DIR`。
+
+> **覆盖安装前先恢复原签名。** 用 `RAWFRAME_KEYS_DIR` 指向含 `debug.p12` 与 `debug.pass` 的备份目录，或按[签名查找顺序](docs/architecture.html#android-build)配置。全新机器默认使用本机 Debug 证书，不可据此覆盖原签名包。
+
+## 现行 Android 详细说明（待逐项迁入 HTML 文档）
+
+- [通用相机使用指南](apps/android/COMPATIBILITY.md)
+- [拍摄历史与摇摇乐](apps/android/SHIFT.md)
+- [拍摄、回放与 LUT 导出指南](apps/android/README.md)
+- [X200s 防抖控制与回读](apps/android/X200s-OIS.md)
+
+实拍素材、手机原厂应用、签名文件、SDK、APK 与构建缓存均不入库。

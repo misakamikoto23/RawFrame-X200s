@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11251f">
+  <meta name="description" content="原帧 RAW 架构决策记录（ADR）中心：记录影响长期维护与跨平台演进的核心技术决策。">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <title>架构决策记录（ADR） · 原帧 RAW 工程文档</title>
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script defer src="../assets/site-manifest.js"></script>
+  <script defer src="../assets/docs.js"></script>
+</head>
+<body data-doc-id="adr" data-doc-root="..">
+  <a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+  <div class="site-shell">
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航栏"><a class="brand" href="../index.html">返回文档总览</a></aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+          <nav class="breadcrumb" aria-label="面包屑导航"><ol><li><a href="../index.html">工程文档</a></li><li><a href="index.html" aria-current="page">架构决策记录（ADR）</a></li></ol></nav>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
+          <span class="version-pill">ADR-0001 ~ 0005</span>
+        </div>
+      </header>
+
+      <div class="page-layout">
+        <div class="content">
+          <header class="page-heading">
+            <p class="eyebrow">Architecture Decision Records</p>
+            <h1 id="main-content" tabindex="-1">架构决策记录（ADR）</h1>
+            <p class="lede">凡具有长期维护代价、跨端边界影响或接口兼容约束的决策均在此编号沉淀。后续推翻旧决策时新增条目并标记原 ADR 为“被替代”，绝不悄悄删除历史上下文。</p>
+            <div class="doc-meta">
+              <span class="status-pill live">已沉淀 5 项决策</span>
+              <span class="tag">新增规范见 governance.html</span>
+            </div>
+          </header>
+
+          <section class="section" id="adr-list">
+            <div class="section-head">
+              <h2>已采纳决策清单</h2>
+              <p>点击条目展开完整上下文、否决备选方案、代价与复评触发条件。</p>
+            </div>
+
+            <details id="adr-0001" open>
+              <summary>
+                <span>ADR-0001 · 采用 HTML-first 文档体系与单一清单驱动导航</span>
+                <span class="summary-meta"><span class="state verified">已采纳</span><span class="tag">2026-12-22</span></span>
+              </summary>
+              <div class="details-body">
+                <p><strong>背景与问题：</strong>项目早期存在 35+ 份零散版本 Markdown 指南，且初代 HTML 站点在多个页面重复抄写侧边栏与评估结论，导致内容逻辑重叠、修改一处要同步多页。</p>
+                <p><strong>决策：</strong>除根 <code>README.md</code>、<code>AGENTS.md</code> 与极简目录说明外，详细工程/研究/产品/路线文档全部采用离线静态 HTML；通过单一清单 <code>docs/assets/site-manifest.js</code> 统一驱动侧边栏、面包屑、上下篇与跨页搜索，并用 <code>tools/check_docs.py</code> 自动校验。</p>
+                <p><strong>否决备选：</strong>引入 Docusaurus / VitePress / MkDocs（增加 Node/Python 构建链与依赖腐烂风险，违背双击本地 <code>file://</code> 即开的诉求）；继续全部写长篇 Markdown（缺少交互式矩阵筛选、SVG 架构图与跨页检索体验）。</p>
+                <p><strong>代价与复评触发：</strong>新增页面需在 <code>site-manifest.js</code> 注册并运行校验脚本；当文档页数超过 40 页或需多语言发布时再评估静态预渲染脚本。</p>
+              </div>
+            </details>
+
+            <details id="adr-0002" open>
+              <summary>
+                <span>ADR-0002 · 跨平台采用“原生相机/UI + 共享 C++ C ABI 核心”边界</span>
+                <span class="summary-meta"><span class="state verified">已采纳</span><span class="tag">2026-12-22</span></span>
+              </summary>
+              <div class="details-body">
+                <p><strong>背景与问题：</strong>项目计划在稳固 Android Camera2 主线后验证 iOS 版本，核心资产在于 Bayer 多帧配准与线性融合算法，但两端相机硬件抽象、权限与媒体库差异极大。</p>
+                <p><strong>决策：</strong>将纯 C++17 Bayer 配准/融合核心迁入 <code>core/</code> 并暴露零平台依赖的 <code>core/include/rawframe_core.h</code> C ABI（v1.0.0）；Android（Java + JNI）与未来 iOS（Swift + AVFoundation）各自原生实现采集、存储与 UI。</p>
+                <p><strong>否决备选：</strong>Flutter / React Native / 全量 KMP 统一相机与 UI（跨端相机插件无法可靠暴露逐帧 Bayer RAW、<code>CaptureResult</code> 时间戳配对、RAW10/12 解包与 GLES 监看）。</p>
+                <p><strong>代价与复评触发：</strong>需维护双端 UI 代码；待 Android/iOS 均上线后，可评估用轻量共享 JSON/模型库统一文案与诊断结构，但采集层保持原生。</p>
+              </div>
+            </details>
+
+            <details id="adr-0003">
+              <summary>
+                <span>ADR-0003 · 逐镜头运行时能力分级，严禁以 Apple ProRAW 替代 Bayer RAW 准入</span>
+                <span class="summary-meta"><span class="state verified">已采纳</span><span class="tag">2026-12-22</span></span>
+              </summary>
+              <div class="details-body">
+                <p><strong>背景与问题：</strong>不同 Android OEM 的 Camera2 驱动及不同 iPhone/iPad 的 AVFoundation 镜头输出能力差异巨大；静态白名单或把 ProRAW 混同未处理 Bayer RAW 会导致算法失效或画质退化。</p>
+                <p><strong>决策：</strong>所有兼容判定遵循“API 枚举 → 真会话开流 → 实拍验证 → 外部 DNG 解码”四级证据体系；iOS 端独立记录 <code>bayerRawAvailable</code> 与 <code>appleProRawAvailable</code>，仅 Bayer RAW 实测连拍达标后才解锁机内超分。</p>
+                <p><strong>否决备选：</strong>按手机型号静态白名单放行功能（OTA 更新即可破坏假设）；把 ProRAW 强行当作未去马赛克 Bayer 送入融合算法（物理假设错误）。</p>
+                <p><strong>代价与复评触发：</strong>需在 UI 上做好“原因式禁用”提示与结构化能力报告导出；若未来单独设计面向 ProRAW 的后期管线，须另立独立功能路径与 ADR。</p>
+              </div>
+            </details>
+
+            <details id="adr-0004">
+              <summary>
+                <span>ADR-0004 · 仓库分层重构与历史原型/旧版指南只读冻结</span>
+                <span class="summary-meta"><span class="state verified">已采纳</span><span class="tag">2026-12-22</span></span>
+              </summary>
+              <div class="details-body">
+                <p><strong>背景与问题：</strong>旧布局下主应用（<code>work/rawcine</code>）、13 个早期实验项目（<code>work/*</code>）、源码级网页工具（<code>work/rawcine_build/film_web</code>）与 35 份跨版本文档（<code>outputs/</code>）混杂平铺，新人与 AI 极易误改或误引过时文件。</p>
+                <p><strong>决策：</strong>通过 <code>git mv</code> 保留完整提交历史，将产品代码归入 <code>apps/</code>、跨端核心归入 <code>core/</code>、数据契约归入 <code>schemas/</code>、工具归入 <code>tools/</code>；所有早期实验与历史指南只读冻结至 <code>archive/legacy-work/</code> 与 <code>archive/legacy-outputs/</code>，并在文档研究库提供可检索索引。</p>
+                <p><strong>兼容性保障：</strong><code>apps/android/build.py</code> 兼容检查旧签名路径 <code>work/raw_keys/</code> 及 <code>RAWFRAME_KEYS_DIR</code> 环境变量，避免破坏老设备覆盖安装签名。</p>
+              </div>
+            </details>
+            <details id="adr-0005">
+              <summary>
+                <span>ADR-0005 · Gradle + AGP + NDK/CMake 与外置签名</span>
+                <span class="summary-meta"><span class="state verified">已采纳</span><span class="tag">2026-12-22</span></span>
+              </summary>
+              <div class="details-body">
+                <p><strong>背景：</strong>旧脚本绑定 Windows 可执行文件、自制 JNI 声明与裸链接，无法在同一条流水线做 Android Lint、跨 ABI 打包和大页对齐复核。旧设备还依赖原 PKCS12 证书。</p>
+                <p><strong>决策：</strong>根 Wrapper + 一个 <code>:android</code> 应用模块，保留 Java 8 源码目录、<code>lab.x200s.raw</code>、minSdk 30 与版本 23 / 1.18.0。NDK 提供 JNI 头和编译运行库，保持四 ABI 通用库与 arm64 专用库边界；此步不改 Bayer 算法、不宣称已完成 T2.1。<a href="../architecture.html#android-build">签名与构建规程</a>兼容旧路径及别名，未配置的干净环境只使用本机调试证书。</p>
+                <p><strong>否决备选：</strong>不保留两条独立编译链，不重排 Java 目录，不把调试密钥或口令写入仓库、CI 参数或脚本。原 <code>build.py</code> 仅兼容调用与产物名；无需再维护独立的 LLVM / D8 / ZIP 流程。</p>
+                <p><strong>成本与复评：</strong>首次构建需获取固定版本依赖。更改 AGP、NDK 或 ABI 时复测常规/纯 Java 切换、APK 内容与 16 KiB 对齐、签名校验和同证书覆盖。原机原证书回归与合成证书验证分别记录。</p>
+              </div>
+            </details>
+          </section>
+
+          <section class="section" id="adr-next">
+            <div class="section-head">
+              <h2>待立项 ADR 队列</h2>
+              <p>以下决策将在对应里程碑启动前正式成文。</p>
+            </div>
+            <ul class="list-compact">
+              <li><strong>ADR-0006（Phase 1）：</strong>多帧采集与后台融合队列（Foreground Service）的温控暂停、内存预算与幂等恢复语义。</li>
+              <li><strong>ADR-0007（Phase 1）：</strong>Linear DNG 色彩矩阵（CCM / BaselineExposure / Orientation）与主流 RAW 显影器互操作基准。</li>
+              <li><strong>ADR-0008（Phase 2）：</strong>iOS Bayer RAW POC 的实机通过门槛与离线桌面融合降级策略。</li>
+            </ul>
+          </section>
+
+          <nav id="doc-pager" class="pager" aria-label="相邻文档导航"></nav>
+          <footer class="doc-footer">
+            <span>新增 ADR 请直接追加 <code>&lt;details id="adr-000X"&gt;</code> 并同步 <code>site-manifest.js</code></span>
+            <span><a href="../roadmap.html">下一步：后续详细工作计划 →</a></span>
+          </footer>
+        </div>
+
+        <aside class="page-toc" aria-label="本页目录">
+          <div class="toc-title">本页目录</div>
+          <nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

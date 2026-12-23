@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11251f">
+  <meta name="description" content="原帧 RAW 竞品分析、1.18.0 真码 UX 易用性痛点诊断，以及 P0–P2 功能改进与新功能构想。">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>竞品分析与体验设计 · 原帧 RAW 工程文档</title>
+  <link rel="stylesheet" href="assets/docs.css">
+  <script defer src="assets/site-manifest.js"></script>
+  <script defer src="assets/docs.js"></script>
+</head>
+<body data-doc-id="product-ux" data-doc-root=".">
+  <a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+  <div class="site-shell">
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航栏"><a class="brand" href="index.html">返回文档总览</a></aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+          <nav class="breadcrumb" aria-label="面包屑导航"><ol><li><a href="index.html">工程文档</a></li><li><a href="product-ux.html" aria-current="page">竞品分析与体验设计</a></li></ol></nav>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
+          <span class="version-pill">Product &amp; UX · 2026-12</span>
+        </div>
+      </header>
+
+      <div class="page-layout">
+        <div class="content">
+          <header class="page-heading">
+            <p class="eyebrow">Competitive Analysis &amp; Usability Design</p>
+            <h1 id="main-content" tabindex="-1">竞品分析、体验诊断与新功能构想</h1>
+            <p class="lede">基于公开竞品能力对照与 <code>apps/android</code> 1.18.0 界面源码的逐屏审计，梳理用户从“首次打开 → 选模式拍摄 → 等待融合 → 回看校验 → 导出清理”全链路中的摩擦点，提出可落地的改进与差异化构想。</p>
+            <div class="doc-meta">
+              <span class="status-pill live">活产品设计稿</span>
+              <span class="tag">源码审计：Start / Portable / Main / History / Playback</span>
+              <span class="tag">定性竞品比较（非同场景跑分）</span>
+            </div>
+          </header>
+
+          <section class="section" id="competitors">
+            <div class="section-head">
+              <h2>竞品全景与差异化定位</h2>
+              <p>客观对比定位与体验优势，聚焦原帧 RAW 真正可建立壁垒的切入点。</p>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <caption>主流手机 RAW / 专业摄影应用与原帧 RAW 的定性对照</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">竞品 / 路线</th>
+                    <th scope="col">核心强项（体验与工作流）</th>
+                    <th scope="col">短板或与本项目边界</th>
+                    <th scope="col">原帧 RAW 可借鉴与差异化切入</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>MotionCam Pro</strong><br><small>Android / iOS</small></td>
+                    <td>强悍的 RAW 视频 / DirectLog、连拍 RAW 合成、直方图/波形/对焦峰值等专业监看、GPU/硬件能力检测提示直观。</td>
+                    <td>学习曲线极陡、界面参数密集、价格门槛高；公开信息无法推断其采用与本项目一致的 Bayer SR 细节算法；iOS 端要求高版本 iOS 且为 iPhone-only。</td>
+                    <td>借鉴“可视化硬件体检与码流自检”；差异化落在<strong>开箱可读的 Bayer MFSR 过程透明度</strong>（局部覆盖图、有效帧统计、原片与合成对照）与更克制的静物超分引导。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Halide Mark II / Process Zero</strong><br><small>iOS</small></td>
+                    <td>单手拇指拨盘、触觉反馈、即时曝光/手动对焦微调、极简无弹窗取景器；“Process Zero”把“零机内过度锐化”讲成用户听得懂的品牌语言。</td>
+                    <td>偏重单帧自然 RAW 体验，非 16–64 帧机内 Bayer 超分工具；无 Android 版本。</td>
+                    <td>借鉴其<strong>无阻塞手势与底部滑动拨盘</strong>替代层层 <code>AlertDialog</code>；把原帧 RAW 的“零额外锐化、传感器线性空间融合”包装为清晰的摄影师语言。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Adobe Lightroom Mobile</strong><br><small>Android / iOS</small></td>
+                    <td>跨端 HDR RAW 自动对齐去鬼影、DNG 色彩/配置一致性极强、拍摄→调色→导出无缝闭环。</td>
+                    <td>依赖 Adobe 账号与订阅生态，不开放底层配准质量、单帧原片归档与离线工程化诊断数据。</td>
+                    <td>坚持<strong>100% 本地离线、原片可完整保留、过程可审计</strong>；同时必须补齐主流 DNG 显影器互操作与色彩一致性验收。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Blackmagic Camera</strong><br><small>iOS / Android</small></td>
+                    <td>电影机级 HUD 信息密度高但不杂乱：帧率/快门角/ISO/色温/焦点/存储剩余一目了然，底部抽屉式单步切换，零系统弹窗打断构图。</td>
+                    <td>核心聚焦视频拍摄与 DaVinci 云协同，不包含多帧 Bayer 静物超分。</td>
+                    <td>非常值得参考其<strong>顶部状态条 + 底部半透明内联调节层</strong>的视觉层次，统一当前 <code>MainActivity</code> 与 <code>PortableActivity</code> 两套割裂 UI。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Google Pixel Camera / OEM 相机</strong><br><small>OEM 内置</small></td>
+                    <td>Super Res Zoom / Night Sight 全自动、零学习成本、拍摄延迟极低。</td>
+                    <td>黑盒处理、过度锐化/降噪不可控、不导出原始单帧序列与线性融合过程统计，且绑定 OEM 硬件。</td>
+                    <td>不做“全自动傻瓜相机”，专注<strong>“愿用几秒等待换取干净无锐化 Linear DNG 与完整原片”的进阶摄影/工程用户</strong>。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section" id="ux-audit">
+            <div class="section-head">
+              <h2>从 1.18.0 体验审计到当前工作树</h2>
+              <p>以下按原版痛点追踪开发进度，已实现的交互不等于已发布或已完成 OEM 真机验收。</p>
+            </div>
+            <div class="card-grid">
+              <article class="card span-6">
+                <div class="card-kicker">T1.2 · 内联参数栏</div>
+                <h3 id="inline-controls">横滑快调，点按精调</h3>
+                <p class="subtle">通用模式下，在 EV、预览 LUT 或 RAW 照片模式上横滑即可调节。点按 EV 打开按当前镜头步进的滑杆，可一键归零。点按镜头、录像档、曲线、RAW 输入、连拍速度、尺寸、照片模式或 LUT，可在横向选项条中精确选择。不可用的档位显示原因，模式滑动跳过不兼容项。</p>
+                <p>选项条原位替换参数区；单栏时在底部，双栏时在取景右侧。快门和取景始终保留，返回键优先收起选项。点击左上角“原帧 RAW”查看帮助或切回可用的 X200s 链。48 张 HDR 的包围档位也改为内联并与专用模式共享设置。</p>
+              </article>
+
+              <article class="card span-6">
+                <div class="card-kicker">T1.2 · 通用取景辅助</div>
+                <h3 id="finder-guides">网格、双轴水平与预览曝光</h3>
+                <p class="subtle">点击“辅助”独立开关并记住九宫格、水平仪、直方图与斑马纹。水平仪优先用重力传感器、其次用加速度计；缺少传感器时说明原因。俯拍时显示双轴气泡。网格与亮度蒙版只画在取景范围内。</p>
+                <p>直方图与约 95% 高光斑马纹来自当前预览亮度，可能随监看 LUT 变化，<strong>不是传感器 RAW 饱和判定</strong>。辅助图层不写入原片与录像。专用模式手动 ISO、快门、波形和 RAW 斑马纹仍是独立链路。</p>
+              </article>
+
+              <article class="card span-6">
+                <div class="card-kicker">痛点 03 · 拍摄中与融合等待黑窗</div>
+                <h3>多帧连拍与机内融合过程反馈偏弱且阻塞前台</h3>
+                <p class="subtle">拍摄 16/32/48/64 张时用户看不到实时手持稳定性/构图漂移反馈、单帧进度条、预计剩余融合时间或当前温度；且必须停留在拍摄页等待整个配准+融合+写 DNG+发 JPEG 全部结束才能拍下一组，一旦锁屏或切后台容易焦虑甚至误取消。</p>
+                <p><strong>改进方向：</strong>引入<strong>“采集与融合解耦”的后台融合队列</strong>（Foreground Service 通知进度，拍完原片立即恢复取景拍下一组），并在拍摄时提供轻量化稳定度指示圈与阶段进度条。</p>
+              </article>
+
+              <article class="card span-6">
+                <div class="card-kicker">痛点 04 · HistoryActivity.java &amp; StartActivity.java</div>
+                <h3>镜头体检已分卡，历史页仍待直观画质核验</h3>
+                <p class="subtle"><strong>T1.1：</strong>通用与 X200s 入口共用独立检测页。单列或双列逐镜头显示 JPEG、Bayer、HDR、各档超分、SDR、Log、HLG10。绿色“已声明”不等于实拍通过，黄色“待验证”标记组合，灰色“不可用”给出原因。可查看原始参数、重新检测，或主动复制/导出<a href="schemas.html#panel-cap">脱敏 JSON</a>。</p>
+                <p><strong>仍待 T3.2：</strong>历史页目前展示拍摄统计和文件列表，尚不能在机内比较参考单帧与融合成片的 1:1 细节。</p>
+              </article>
+
+              <article class="card span-6">
+                <div class="card-kicker">T0.5 · 已解除竖屏锁</div>
+                <h3>按可用窗口排布取景、控制与历史筛选</h3>
+                <p class="subtle">1.18.0 原有竖屏限制已从工作树移除。窄窗控制区在取景器下方，宽窗移至右侧，不重新挂载取景表面。历史页宽窗左侧保留筛选和统计，右侧展示列表；缺少高度时可滚动控制区。启动与合成检测页避开系统栏、允许滚动。</p>
+                <p><strong>验证边界：</strong>旋转后使用显示方向重算等比预览及点按焦点，包含不改变窗口宽高的 180° 半转。返回手势先处理多选、控制面板和录制等局部状态；见<a href="compatibility.html#gates">模拟器覆盖与实机待测项</a>。</p>
+              </article>
+
+              <article class="card span-6">
+                <div class="card-kicker">痛点 06 · 术语门槛过高</div>
+                <h3>面向普通摄影师的“场景导向”引导不足</h3>
+                <p class="subtle">当前选项直接暴露 <code>RAW_SENSOR / RAW10 / RAW12</code>、队列深度 <code>6/12/1</code>、<code>±1/2/3 EV</code>、<code>shiftSupportPercent</code> 等工程术语，首次打开的新用户不知道“我现在拍夜景建筑/静物微距应该点哪几个按钮”。</p>
+                <p><strong>改进方向：</strong>保留完整专业参数的同时，增加<strong>场景预设（手持细节超分 / 大光比静物 HDR / 极速单拍 RAW）</strong>与拍前“空间 + 预计耗时 + 推荐引擎”一键摘要。</p>
+              </article>
+            </div>
+          </section>
+
+          <section class="section" id="feature-ideas">
+            <div class="section-head">
+              <h2>功能改进与新功能构想（可按优先级筛选）</h2>
+              <p>每项构想均标明优先级、解决的痛点与前置工程依赖，避免空谈不可落地的特性。</p>
+            </div>
+
+            <div class="filter-bar" data-filter-group="ideas">
+              <label for="idea-priority">优先级</label>
+              <select id="idea-priority" data-filter-key="priority">
+                <option value="all">全部优先级</option>
+                <option value="p0">P0 · 立即/基线必做</option>
+                <option value="p1">P1 · 核心体验差异化</option>
+                <option value="p2">P2 · 中长期创新探索</option>
+              </select>
+              <label for="idea-category">类别</label>
+              <select id="idea-category" data-filter-key="category">
+                <option value="all">全部类别</option>
+                <option value="ux">拍摄与交互 UX</option>
+                <option value="workflow">后期与历史工作流</option>
+                <option value="imaging">计算摄影与算法</option>
+                <option value="cross">跨端与生态</option>
+              </select>
+              <label for="idea-search">关键词</label>
+              <input id="idea-search" type="search" data-filter-text placeholder="过滤功能构想…">
+              <span class="filter-count" data-filter-count></span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <caption>原帧 RAW 功能改进与新功能构想清单</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">优先级</th>
+                    <th scope="col">功能构想</th>
+                    <th scope="col">类别</th>
+                    <th scope="col">用户价值与体验设计</th>
+                    <th scope="col">工程依赖 / 验收口径</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr data-filter-item="ideas" data-priority="p0" data-category="ux" data-keywords="内联 控制条 EV 滑杆 LUT 弹窗">
+                    <td><span class="state p0">P0</span></td>
+                    <td><strong>已落地 T1.2 · 内联参数栏与拇指 EV 滑杆</strong></td>
+                    <td>拍摄与交互 UX</td>
+                    <td><a href="#inline-controls">通用模式的 9 类参数入口</a>不再使用阻塞弹窗；帮助与包围档选择也使用同一内联区域。</td>
+                    <td>模拟器验证单手横滑、EV 归零、切镜头和折叠时的布局。</td>
+                  </tr>
+                  <tr data-filter-item="ideas" data-priority="p0" data-category="ux" data-keywords="设备能力卡 体检 原因式禁用 JSON">
+                    <td><span class="state p0">P0</span></td>
+                    <td><strong>已落地 T1.1 · 可视化设备能力体检卡 + 一键导出诊断 JSON</strong></td>
+                    <td>拍摄与交互 UX</td>
+                    <td>按物理镜头展示 RAW / 超分 / HDR / Log / HLG10 卡片状态与明确不可用原因；一键导出符合 <code>capability-report.schema.json</code> 的脱敏报告。</td>
+                    <td>落地 <code>capability-report.schema.json</code> 序列化；零照片泄露。</td>
+                  </tr>
+                  <tr data-filter-item="ideas" data-priority="p0" data-category="workflow" data-keywords="后台融合 队列 异步 恢复 断点">
+                    <td><span class="state p0">P0</span></td>
+                    <td><strong>采集与融合解耦：后台合成队列 + 失败重试</strong></td>
+                    <td>后期与历史工作流</td>
+                    <td>拍完 16/32/48/64 张原片立即解锁快门，后台 Foreground Service 排队跑 C++ 融合并显示进度；中断/低内存后可在历史页一键“重新合成”而不丢原片。</td>
+                    <td>需明确热保护暂停与并发内存上限（一次只融合 1 组）；幂等写盘事务。</td>
+                  </tr>
+                  <tr data-filter-item="ideas" data-priority="p0" data-category="ux" data-keywords="网格 水平仪 直方图 斑马 构图">
+                    <td><span class="state p0">P0</span></td>
+                    <td><strong>已落地 T1.2 · 通用构图与预览曝光辅助</strong></td>
+                    <td>拍摄与交互 UX</td>
+                    <td>在通用取景页补齐基础九宫格、双轴电子水平仪、实时亮度直方图与高光过曝斑马纹，缩小与 MotionCam / Blackmagic / 专用模式的体验落差。</td>
+                    <td><a href="#finder-guides">预览表面异步采样</a>，不增加 Camera2 输出流；帧率与耗电影响待真机定量验证。</td>
+                  </tr>
+                  <tr data-filter-item="ideas" data-priority="p1" data-category="workflow" data-keywords="对比 A/B 100% 放大 覆盖热力图 鬼影">
+                    <td><span class="state p1">P1</span></td>
+                    <td><strong>历史页 1:1 局部 A/B 滑动对比 &amp; 多帧覆盖热力图</strong></td>
+                    <td>后期与历史工作流</td>
+                    <td>在手机上直接分屏/滑动对比“参考单帧 vs 2× 融合 DNG”的 100% 细节，并叠加 64×48 网格的多帧有效支持热力图，直观解释“哪里变清晰了、哪里因运动回退了”。</td>
+                    <td>复用 <code>capture.json</code> 的 <code>shiftRegistration</code> 与网格覆盖统计；需内存可控的局部 tile 解码。</td>
+                  </tr>
+                  <tr data-filter-item="ideas" data-priority="p1" data-category="ux" data-keywords="场景预设 智能推荐 新手模式 预算">
+                    <td><span class="state p1">P1</span></td>
+                    <td><strong>“场景预设”与拍前资源预算胶囊</strong></td>
+                    <td>拍摄与交互 UX</td>
+                    <td>一键切换“手持细节（16 张） / 建筑大光比（48 张 HDR） / 极速 RAW 单拍 / 电影灰片”，快门旁直接显示预计耗时、占用空间（GiB）与剩余容量安全提示。</td>
+                    <td>基于已有的 <code>PortableShift.bytes()</code> 与镜头实测帧间隔估算。</td>
+                  </tr>
+                  <tr data-filter-item="ideas" data-priority="p1" data-category="ux" data-keywords="手持 稳定 陀螺仪 亚像素 提示">
+                    <td><span class="state p1">P1</span></td>
+                    <td><strong>手持超分实时微位移与稳定度引导环</strong></td>
+                    <td>拍摄与交互 UX</td>
+                    <td>连拍时用实时陀螺仪读数驱动轻量中心提示环：提示“保持平稳 / 晃动过大可能拒帧 / 支架完全静止提示”，帮助用户一次拍出高 <code>shiftPhaseCoverage</code> 成片。</td>
+                    <td>基于现有 <code>ShiftMotion</code> 陀螺仪采样，仅 UI 提示不阻塞 Camera2 回调。</td>
+                  </tr>
+                  <tr data-filter-item="ideas" data-priority="p1" data-category="imaging" data-keywords="运动自适应 去鬼影 IMU 先验 局部降权">
+                    <td><span class="state p1">P1</span></td>
+                    <td><strong>IMU 全局先验初始化 + 运动主体自适应去鬼影</strong></td>
+                    <td>计算摄影与算法</td>
+                    <td>用陀螺仪旋转先验加速大位移配准初始化（仍由 RAW 局部匹配校验），对行人/树叶/水面自动降权回退参考帧，显著拓宽手持超分的真实可用场景。</td>
+                    <td>需先建立含动态主体的实拍验证集与鬼影定量验收门槛；在 <code>core/</code> 统一实现。</td>
+                  </tr>
+                  <tr data-filter-item="ideas" data-priority="p1" data-category="workflow" data-keywords="自定义 .cube LUT 导入 音频 录像">
+                    <td><span class="state p1">P1</span></td>
+                    <td><strong>自定义 3D LUT（.cube）导入 &amp; 通用录像可选音轨</strong></td>
+                    <td>后期与历史工作流</td>
+                    <td>支持摄影师导入自己的 <code>.cube</code> 监看 LUT，并为通用模式 SDR/Log/HLG10 录像提供可选麦克风录音开关（当前通用录像全为无声 MP4，极大限制实际创作可用性）。</td>
+                    <td>33³ <code>.cube</code> 解析器 + 音频 <code>MediaMuxer</code> 同步测试 + 录音权限按需申请。</td>
+                  </tr>
+                  <tr data-filter-item="ideas" data-priority="p2" data-category="cross" data-keywords="桌面 离线融合 RAW 工作台 macOS Windows iOS 导入">
+                    <td><span class="state p2">P2</span></td>
+                    <td><strong>跨端桌面/iOS 离线 RAW 融合工作台（基于 Shared Core）</strong></td>
+                    <td>跨端与生态</td>
+                    <td>将 <code>core/</code> 封装为桌面 CLI/轻量 GUI 工具及 iOS 离线导入器：允许用户在手机上只高速采集连拍 RAW（减少发热与等待），回电脑或 iPad 用同一 <code>rawframe_core</code> 完成高质量 32/48/64 帧超分融合。</td>
+                    <td>强依赖 <code>core/</code> 稳定 C ABI + 跨平台 DNG 读写器；也是 iOS 若无法高频连拍时的最佳保底产品形态。</td>
+                  </tr>
+                  <tr data-filter-item="ideas" data-priority="p2" data-category="cross" data-keywords="社区 设备数据库 匿名 能力上报">
+                    <td><span class="state p2">P2</span></td>
+                    <td><strong>开源设备能力众测提交工作流</strong></td>
+                    <td>跨端与生态</td>
+                    <td>用户导出脱敏的 <code>capability-report.json</code> 提交至仓库 Issue/PR，由脚本自动验证并合入 HTML 设备兼容矩阵，形成跨 OEM / iPhone 的真实社区兼容库。</td>
+                    <td>严格默认本地、零后台上报；仅在用户主动导出分享时产生 JSON。</td>
+                  </tr>
+                  <tr data-filter-item="ideas" data-priority="p2" data-category="imaging" data-keywords="双摄 实时视频超分 AI 增强">
+                    <td><span class="state p2">P2</span></td>
+                    <td><strong>慎评项：双摄同录融合、实时 Video SR、端侧 AI 超分</strong></td>
+                    <td>计算摄影与算法</td>
+                    <td>商业吸引力高，但会指数级放大多摄温控、功耗、驱动碎片化与非物理“脑补细节”争议，违背当前“可验证真实采样”的核心信任基石。</td>
+                    <td>必须等单摄静物 Bayer SR 与跨端 Core 成熟后，逐项立 ADR 评估。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="empty-state" data-filter-empty="ideas">当前筛选条件下没有匹配的功能构想。</p>
+          </section>
+
+          <nav id="doc-pager" class="pager" aria-label="相邻文档导航"></nav>
+          <footer class="doc-footer">
+            <span>依据：公开竞品能力 + 1.18.0 Android 源码 UI 审计</span>
+            <span><a href="roadmap.html">查看这些改进如何排入后续工作计划 →</a></span>
+          </footer>
+        </div>
+
+        <aside class="page-toc" aria-label="本页目录">
+          <div class="toc-title">本页目录</div>
+          <nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

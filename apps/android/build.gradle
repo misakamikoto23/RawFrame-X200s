@@ -1,0 +1,86 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Keep the old Java-only diagnostic APK separate from normal incremental outputs.
+def portableOnly = providers.gradleProperty('portableOnly').map { it.toBoolean() }.getOrElse(false)
+if (portableOnly) {
+    layout.buildDirectory.set(layout.projectDirectory.dir('build/portable'))
+}
+
+def local = new Properties()
+def localFile = rootProject.file('local.properties')
+if (localFile.isFile()) {
+    localFile.withInputStream { local.load(it) }
+}
+def configuredKeys = providers.environmentVariable('RAWFRAME_KEYS_DIR').orNull ?: local.getProperty('rawframe.keysDir')
+def oldKeys = rootProject.file('work/raw_keys')
+def keys = configuredKeys ? rootProject.file(configuredKeys) :
+        (oldKeys.exists() ? oldKeys : rootProject.file('.local/raw_keys'))
+
+android {
+    namespace = 'lab.x200s.raw'
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = 'lab.x200s.raw'
+        minSdk = 30
+        targetSdk = 37
+        versionCode = 23
+        versionName = '1.18.0'
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+
+    if (!portableOnly) {
+        ndkVersion = '28.2.13676358'
+        defaultConfig {
+            ndk {
+                abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
+            }
+            externalNativeBuild {
+                cmake {
+                    arguments '-DANDROID_STL=none'
+                }
+            }
+        }
+        externalNativeBuild {
+            cmake {
+                path = file('CMakeLists.txt')
+                version = '3.22.1'
+            }
+        }
+    }
+
+    // Missing backups must never silently switch an existing installation to a new key.
+    if (configuredKeys || keys.exists()) {
+        def store = new File(keys, 'debug.p12')
+        def passFile = new File(keys, 'debug.pass')
+        if (!store.isFile() || !passFile.isFile()) {
+            throw new GradleException('Restore both debug.p12 and debug.pass in the RawFrame signing directory.')
+        }
+        def password = passFile.withReader('UTF-8') { it.readLine() }
+        if (!password) {
+            throw new GradleException('Empty RawFrame debug.pass; restore the original password file.')
+        }
+        signingConfigs {
+            debug {
+                storeFile = store
+                storeType = 'PKCS12'
+                storePassword = password
+                keyAlias = 'probe'
+                keyPassword = password
+            }
+        }
+    }
+}

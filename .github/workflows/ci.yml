@@ -1,0 +1,78 @@
+name: RawFrame checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Host synthetic tests, Resolve and offline docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Require the optional host tools in CI
+        run: |
+          cmake --version
+          ctest --version
+          javac -version
+          node --version
+      - name: CTest, Bayer, Java, schemas and strict docs
+        id: regression
+        run: python3 tools/run_host_tests.py --strict-docs
+      - name: Resolve offline tests
+        id: resolve
+        run: python3 tools/resolve/test_resolve.py
+      - name: Report evidence scope
+        if: always()
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          **主机合成回归与文档**：${{ steps.regression.outcome }} · **Resolve 离线单测**：${{ steps.resolve.outcome }}
+
+          **真机实测：未运行。** 不验证 OEM 相机驱动、实际拍摄、热稳定性或第三方显影。
+          SUMMARY
+
+  android:
+    name: Android Debug build, Lint and APK checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          validate-wrappers: true
+      - name: Install Android SDK components
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+      - name: Build Debug and run Lint
+        id: build
+        run: ./gradlew assembleDebug lint
+      - name: Verify native and Java-only packages
+        id: packages
+        run: |
+          python3 tools/check_android_apk.py apps/android/build/outputs/apk/debug/android-debug.apk
+          python3 apps/android/build.py --portable-only
+          python3 tools/check_android_apk.py --portable-only build/android/RawFrame-portable.apk
+      - name: Report evidence scope
+        if: always()
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          **Android Debug + Lint**：${{ steps.build.outcome }} · **APK 结构与签名检查**：${{ steps.packages.outcome }}
+
+          **真机实测：未运行。** 使用运行器本地 Debug 签名，不代表原签名覆盖安装或设备兼容性。
+          SUMMARY

@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11251f">
+  <meta name="description" content="原帧 RAW 文档维护规范：随改随更触发矩阵、site-manifest.js 单点注册法、check_docs.py 自动校验与可复制页面骨架。">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>文档规范与模板 · 原帧 RAW 工程文档</title>
+  <link rel="stylesheet" href="assets/docs.css">
+  <script defer src="assets/site-manifest.js"></script>
+  <script defer src="assets/docs.js"></script>
+</head>
+<body data-doc-id="governance" data-doc-root=".">
+  <a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+  <div class="site-shell">
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航栏"><a class="brand" href="index.html">返回文档总览</a></aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+          <nav class="breadcrumb" aria-label="面包屑导航"><ol><li><a href="index.html">工程文档</a></li><li><a href="governance.html" aria-current="page">文档规范与模板</a></li></ol></nav>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
+          <span class="version-pill">Docs Governance · v2.0</span>
+        </div>
+      </header>
+
+      <div class="page-layout">
+        <div class="content">
+          <header class="page-heading">
+            <p class="eyebrow">Documentation Governance</p>
+            <h1 id="main-content" tabindex="-1">随项目推进，随时随地演进文档</h1>
+            <p class="lede">文档不是交付后的补写物，而是与代码同步提交的一等工程资产。本页合并原有规范与模板，定义“什么变动改哪一页、如何一步新增页面、如何自动校验零死链”。</p>
+            <div class="doc-meta">
+              <span class="status-pill live">文档维护标准 v2.0</span>
+              <span class="tag">无构建依赖 · 离线可用</span>
+              <span class="tag">与 AGENTS.md 联动</span>
+            </div>
+          </header>
+
+          <section class="section" id="sync-matrix">
+            <div class="section-head">
+              <h2>随改随更：代码变动与文档同步矩阵</h2>
+              <p>所有开发者与 AI 协作者在提交代码变更前，按此表同步更新对应单一真相源页面。</p>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <caption>项目变动类型与必改文档页面映射表</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">当项目发生这类变动时</th>
+                    <th scope="col">必须同步更新的页面</th>
+                    <th scope="col">具体更新动作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>目录调整、模块边界变化或 C ABI 函数增改</td>
+                    <td><a href="architecture.html"><code>architecture.html</code></a> + <a href="changelog.html"><code>changelog.html</code></a></td>
+                    <td>更新目录树/数据流/ABI 说明；若涉及长期取舍则追加 <a href="adr/index.html"><code>adr/index.html</code></a>。</td>
+                  </tr>
+                  <tr>
+                    <td>新增或修改 <code>capture.json</code> / <code>frames.csv</code> / <code>movie.json</code> / 能力报告字段</td>
+                    <td><code>schemas/*.schema.json</code> + <a href="schemas.html"><code>schemas.html</code></a></td>
+                    <td>先改 JSON Schema 并保持向后兼容，再同步 HTML 速查表与主机测试。</td>
+                  </tr>
+                  <tr>
+                    <td>完成一台新手机 / 新系统 OTA / 新镜头的真机实测</td>
+                    <td><a href="compatibility.html"><code>compatibility.html</code></a> + <a href="index.html"><code>index.html</code></a></td>
+                    <td>按型号/SKU/镜头填入实测状态与日期，同步刷新总览页证据基线。</td>
+                  </tr>
+                  <tr>
+                    <td>修改相机 UI、交互流程、新增功能或竞品观察更新</td>
+                    <td><a href="product-ux.html"><code>product-ux.html</code></a> + <a href="roadmap.html"><code>roadmap.html</code></a></td>
+                    <td>将已解决的痛点划掉/转入变更日志，调整功能优先级与路线图状态。</td>
+                  </tr>
+                  <tr>
+                    <td>完成路线图中的任一任务（如 Gradle 迁移、CI 落地、iOS 探针）</td>
+                    <td><a href="roadmap.html"><code>roadmap.html</code></a> + <a href="changelog.html"><code>changelog.html</code></a> + <a href="index.html"><code>index.html</code></a></td>
+                    <td>把任务徽章从 <code>待启动/下一步</code> 改为 <code>已完成</code>，并在变更日志顶部追加记录。</td>
+                  </tr>
+                  <tr>
+                    <td>完成一项算法对照、画质 MTF50 或真机基准实验</td>
+                    <td><code>research/experiments/EXP-*.html</code> + <a href="research/index.html"><code>research/index.html</code></a></td>
+                    <td>新建独立实验页（不覆盖旧实验），在研究资料库添加索引条目。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section" id="one-step">
+            <div class="section-head">
+              <h2>新增或重组页面只需 3 步（零重复改侧栏）</h2>
+              <p>全站导航、面包屑、上下篇与全站搜索均由 <code>docs/assets/site-manifest.js</code> 单点驱动。</p>
+            </div>
+            <div class="card-grid">
+              <article class="card span-4">
+                <div class="card-kicker">Step 1 · Create</div>
+                <h3>复制骨架新建 HTML</h3>
+                <p class="subtle">复制下方模板，正确填写 <code>data-doc-id</code>、<code>data-doc-root</code>、唯一 <code>&lt;title&gt;</code>、<code>&lt;meta description&gt;</code> 与带 <code>id</code> 的 <code>&lt;section&gt;</code>。</p>
+              </article>
+              <article class="card span-4">
+                <div class="card-kicker">Step 2 · Register</div>
+                <h3>在清单注册 1 条记录</h3>
+                <p class="subtle">在 <code>docs/assets/site-manifest.js</code> 的 <code>groups</code> 与 <code>sectionsIndex</code> 中添加条目，全站 10+ 页面的侧边栏、上下篇和 <code>/</code> 全局搜索自动生效。</p>
+              </article>
+              <article class="card span-4">
+                <div class="card-kicker">Step 3 · Verify</div>
+                <h3>运行自动校验脚本</h3>
+                <p class="subtle">执行 <code>python3 tools/check_docs.py --strict-manifest</code>，自动拦截断链、断锚点、跳级标题、重名标题、孤儿页与 JS 语法错。</p>
+              </article>
+            </div>
+          </section>
+
+          <section class="section" id="writing-rules">
+            <div class="section-head">
+              <h2>核心编写与无障碍红线</h2>
+              <p>保证工程可信度、跨浏览器可读性与离线稳定性。</p>
+            </div>
+            <div class="card-grid">
+              <article class="card span-6">
+                <div class="card-kicker">Evidence Integrity</div>
+                <h3>结论必须分层，禁止模糊背书</h3>
+                <ul class="list-compact">
+                  <li>明确区分<strong>代码事实 / 主机合成验证 / 真机实测 / 一手外部资料 / 计划推断</strong>。</li>
+                  <li>论文参考写为算法灵感，不写成质量承诺；2× 输出像素数不写成 2× 光学解析力。</li>
+                  <li>历史快照与旧实验页标注日期与版本，只新增不静默改写旧结论。</li>
+                </ul>
+              </article>
+              <article class="card span-6">
+                <div class="card-kicker">Offline &amp; Accessible HTML</div>
+                <h3>现代 HTML / CSS / 无障碍底线</h3>
+                <ul class="list-compact">
+                  <li>纯本地静态资产，禁止引入外部 CDN、在线字体、追踪脚本或构建服务。</li>
+                  <li>每页仅一个 <code>&lt;h1 id="main-content" tabindex="-1"&gt;</code>，标题层级严禁跳级；表格必含 <code>&lt;caption&gt;</code> 与 <code>&lt;th scope="col"&gt;</code>。</li>
+                  <li>状态徽章必须使用文字表达，不单靠颜色编码；尊重 <code>prefers-reduced-motion</code> 与键盘焦点可见。</li>
+                </ul>
+              </article>
+            </div>
+          </section>
+
+          <section class="section" id="templates">
+            <div class="section-head">
+              <h2>可复制页面骨架（HTML Template）</h2>
+              <p>新建专题页、ADR 或实验页直接复制以下最小骨架；子目录页面将 <code>data-doc-root</code> 与资源路径改为 <code>..</code>。</p>
+            </div>
+            <details open>
+              <summary>标准文档 HTML 页面骨架</summary>
+              <div class="details-body">
+                <pre class="code-block" role="region" aria-label="标准 HTML 页面骨架" tabindex="0"><code>&lt;!doctype html&gt;
+&lt;html lang="zh-CN"&gt;
+&lt;head&gt;
+  &lt;meta charset="utf-8"&gt;
+  &lt;meta name="viewport" content="width=device-width, initial-scale=1.0"&gt;
+  &lt;meta name="theme-color" content="#11251f"&gt;
+  &lt;meta name="description" content="一句话说明本页范围与适用版本。"&gt;
+  &lt;link rel="icon" type="image/svg+xml" href="favicon.svg"&gt;
+  &lt;title&gt;页面标题 · 原帧 RAW 工程文档&lt;/title&gt;
+  &lt;link rel="stylesheet" href="assets/docs.css"&gt;
+  &lt;script defer src="assets/site-manifest.js"&gt;&lt;/script&gt;
+  &lt;script defer src="assets/docs.js"&gt;&lt;/script&gt;
+&lt;/head&gt;
+&lt;body data-doc-id="your-doc-id" data-doc-root="."&gt;
+  &lt;a class="skip-link visually-hidden" href="#main-content"&gt;跳转到正文&lt;/a&gt;
+  &lt;div class="site-shell"&gt;
+    &lt;aside class="sidebar" id="sidebar" aria-label="侧边导航栏"&gt;&lt;a class="brand" href="index.html"&gt;返回文档总览&lt;/a&gt;&lt;/aside&gt;
+    &lt;main class="workspace"&gt;
+      &lt;header class="topbar"&gt;
+        &lt;div class="topbar-left"&gt;
+          &lt;button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar"&gt;☰&lt;/button&gt;
+          &lt;nav class="breadcrumb" aria-label="面包屑导航"&gt;&lt;ol&gt;&lt;li&gt;&lt;a href="index.html"&gt;工程文档&lt;/a&gt;&lt;/li&gt;&lt;li&gt;&lt;a href="#" aria-current="page"&gt;页面标题&lt;/a&gt;&lt;/li&gt;&lt;/ol&gt;&lt;/nav&gt;
+        &lt;/div&gt;
+        &lt;div class="top-actions"&gt;
+          &lt;button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档"&gt;⌕ 搜索&lt;/button&gt;
+          &lt;span class="version-pill"&gt;YYYY-MM-DD&lt;/span&gt;
+        &lt;/div&gt;
+      &lt;/header&gt;
+      &lt;div class="page-layout"&gt;
+        &lt;div class="content"&gt;
+          &lt;header class="page-heading"&gt;
+            &lt;p class="eyebrow"&gt;Category Label&lt;/p&gt;
+            &lt;h1 id="main-content" tabindex="-1"&gt;结论先行的主标题&lt;/h1&gt;
+            &lt;p class="lede"&gt;摘要：说明本页适用范围、基线版本与证据边界。&lt;/p&gt;
+          &lt;/header&gt;
+          &lt;section class="section" id="sec-1"&gt;
+            &lt;div class="section-head"&gt;&lt;h2&gt;第一节标题&lt;/h2&gt;&lt;p&gt;简短副标题&lt;/p&gt;&lt;/div&gt;
+            &lt;p&gt;正文内容…&lt;/p&gt;
+          &lt;/section&gt;
+          &lt;nav id="doc-pager" class="pager" aria-label="相邻文档导航"&gt;&lt;/nav&gt;
+          &lt;footer class="doc-footer"&gt;&lt;span&gt;更新日期：YYYY-MM-DD&lt;/span&gt;&lt;span&gt;&lt;a href="index.html"&gt;返回总览&lt;/a&gt;&lt;/span&gt;&lt;/footer&gt;
+        &lt;/div&gt;
+        &lt;aside class="page-toc" aria-label="本页目录"&gt;
+          &lt;div class="toc-title"&gt;本页目录&lt;/div&gt;
+          &lt;nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"&gt;&lt;/nav&gt;
+        &lt;/aside&gt;
+      &lt;/div&gt;
+    &lt;/main&gt;
+  &lt;/div&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+              </div>
+            </details>
+          </section>
+
+          <nav id="doc-pager" class="pager" aria-label="相邻文档导航"></nav>
+          <footer class="doc-footer">
+            <span>配合根目录 <code>AGENTS.md</code> 强制执行文档同步</span>
+            <span><a href="index.html">返回项目总览 →</a></span>
+          </footer>
+        </div>
+
+        <aside class="page-toc" aria-label="本页目录">
+          <div class="toc-title">本页目录</div>
+          <nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

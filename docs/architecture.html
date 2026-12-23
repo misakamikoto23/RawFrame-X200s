@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11251f">
+  <meta name="description" content="原帧 RAW 系统架构、跨平台数据流、重构后真实仓库目录规范与 Shared C++ Core C ABI 边界。">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>系统架构与目录规范 · 原帧 RAW 工程文档</title>
+  <link rel="stylesheet" href="assets/docs.css">
+  <script defer src="assets/site-manifest.js"></script>
+  <script defer src="assets/docs.js"></script>
+</head>
+<body data-doc-id="architecture" data-doc-root=".">
+  <a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+  <div class="site-shell">
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航栏"><a class="brand" href="index.html">返回文档总览</a></aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+          <nav class="breadcrumb" aria-label="面包屑导航"><ol><li><a href="index.html">工程文档</a></li><li><a href="architecture.html" aria-current="page">系统架构与目录规范</a></li></ol></nav>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
+          <span class="version-pill">Core C ABI · 1.0.0</span>
+        </div>
+      </header>
+
+      <div class="page-layout">
+        <div class="content">
+          <header class="page-heading">
+            <p class="eyebrow">System Architecture &amp; Repository Layout</p>
+            <h1 id="main-content" tabindex="-1">共享算法核心，独立平台采集</h1>
+            <p class="lede">Android Camera2 与 iOS AVFoundation 在原始帧流、会话状态、生命周期与媒体库上差异显著。原帧 RAW 采用“各平台原生采集与 UI + 稳定版本化数据契约 + 共享 C++ C ABI 图像核心”的长期分层架构。</p>
+            <div class="doc-meta">
+              <span class="status-pill live">已落地分层目录与 C ABI 1.0.0</span>
+              <span class="tag">Android：Java + JNI + C++17</span>
+              <span class="tag">Core：C ABI + CMake</span>
+              <span class="tag">iOS：Phase 2 Swift 适配占位</span>
+            </div>
+          </header>
+
+          <section class="section" id="dataflow">
+            <div class="section-head">
+              <h2>跨平台分层数据流</h2>
+              <p>所有平台专有对象在进入 <code>core/</code> 之前必须归一化为 <code>rf_frame_desc_t</code>。</p>
+            </div>
+            <figure class="diagram-card">
+              <svg role="img" aria-label="原帧 RAW 跨平台数据流架构图：Android Camera2 与 iOS AVFoundation 适配器分别将图像归一化到 Frame Contract，输入 Shared C++ Core C ABI 进行配准与融合，再交由各平台 Publisher 写入 DNG/相册与 JSON 清单。" viewBox="0 0 880 230" width="880" height="230">
+                <defs>
+                  <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f7b64"></path>
+                  </marker>
+                </defs>
+                <rect x="10" y="18" width="185" height="84" rx="11" fill="#ffffff" stroke="#b9cfc1" stroke-width="1.5"></rect>
+                <text x="24" y="42" font-size="11" font-weight="700" fill="#236d4b">APPS / ANDROID</text>
+                <text x="24" y="61" font-size="13" font-weight="700" fill="#13241f">Camera2 Adapter</text>
+                <text x="24" y="80" font-size="11" fill="#5a6d65">RAW10/12/16 · CaptureResult</text>
+
+                <rect x="10" y="128" width="185" height="84" rx="11" fill="#f7faf8" stroke="#c8d6ce" stroke-width="1.5" stroke-dasharray="5 4"></rect>
+                <text x="24" y="152" font-size="11" font-weight="700" fill="#4c5e6e">APPS / IOS (PHASE 2)</text>
+                <text x="24" y="171" font-size="13" font-weight="700" fill="#13241f">AVFoundation Adapter</text>
+                <text x="24" y="190" font-size="11" fill="#5a6d65">Bayer RAW · Swift Bridge</text>
+
+                <line x1="195" y1="60" x2="245" y2="96" stroke="#4f7b64" stroke-width="1.8" marker-end="url(#arrow)"></line>
+                <line x1="195" y1="170" x2="245" y2="134" stroke="#7d9589" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow)"></line>
+
+                <rect x="252" y="54" width="176" height="122" rx="12" fill="#ebf6e6" stroke="#8fc47a" stroke-width="1.8"></rect>
+                <text x="266" y="78" font-size="10.5" font-weight="800" fill="#236d4b">SCHEMAS &amp; CONTRACT</text>
+                <text x="266" y="100" font-size="13.5" font-weight="700" fill="#13241f">rf_frame_desc_t</text>
+                <text x="266" y="121" font-size="11" fill="#2e433c">CFA · Stride · Bits</text>
+                <text x="266" y="139" font-size="11" fill="#2e433c">Black/White · WB · CCM</text>
+                <text x="266" y="157" font-size="11" fill="#2e433c">RelExposure · Timestamps</text>
+
+                <line x1="428" y1="115" x2="466" y2="115" stroke="#4f7b64" stroke-width="2" marker-end="url(#arrow)"></line>
+
+                <rect x="474" y="42" width="194" height="146" rx="12" fill="#142f26" stroke="#2c5c49" stroke-width="1.8"></rect>
+                <text x="488" y="67" font-size="10.5" font-weight="800" fill="#9fe060">SHARED C++ CORE (C ABI)</text>
+                <text x="488" y="89" font-size="14" font-weight="700" fill="#ffffff">rawframe_core.h</text>
+                <text x="488" y="112" font-size="11.5" fill="#d3e6db">1. 多层金字塔 + 局部运动网格</text>
+                <text x="488" y="132" font-size="11.5" fill="#d3e6db">2. 置信度加权 &amp; 遮挡抑制</text>
+                <text x="488" y="152" font-size="11.5" fill="#d3e6db">3. 2× 线性 RGB16 + 高光恢复</text>
+                <text x="488" y="172" font-size="10.5" fill="#9fe060">零 JNI / 零 UIKit / CMake CTest</text>
+
+                <line x1="668" y1="115" x2="704" y2="115" stroke="#4f7b64" stroke-width="2" marker-end="url(#arrow)"></line>
+
+                <rect x="712" y="54" width="158" height="122" rx="12" fill="#ffffff" stroke="#b9cfc1" stroke-width="1.5"></rect>
+                <text x="726" y="78" font-size="10.5" font-weight="800" fill="#236d4b">PLATFORM PUBLISHER</text>
+                <text x="726" y="100" font-size="13.5" font-weight="700" fill="#13241f">DNG / 媒体与历史</text>
+                <text x="726" y="121" font-size="11" fill="#5a6d65">Linear DNG · JPEG</text>
+                <text x="726" y="139" font-size="11" fill="#5a6d65">MediaStore / Photos</text>
+                <text x="726" y="157" font-size="11" fill="#5a6d65">capture.json · frames.csv</text>
+              </svg>
+              <figcaption class="subtle" style="margin-block-start:10px;text-align:center">图 1：跨平台边界与单向依赖关系（<code>apps/* → core/</code>，<code>core/</code> 严禁反向引用平台层）。</figcaption>
+            </figure>
+          </section>
+
+          <section class="section" id="boundaries">
+            <div class="section-head">
+              <h2>模块职责与禁止穿透原则</h2>
+              <p>让后续任何改动与回归范围可预测。</p>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <caption>各架构层的职责归属、禁止事项与核心验收标准</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">层级 / 目录</th>
+                    <th scope="col">核心职责</th>
+                    <th scope="col">禁止穿透 / 反模式</th>
+                    <th scope="col">验收标准</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong><code>apps/android/</code></strong></td>
+                    <td>Camera2 采集、镜头能力探测、队列调速、UI 交互、MediaStore 与拍摄历史、X200s 专用链、JNI 桥接。</td>
+                    <td>禁止将新的 Bayer 数学写进 Activity；禁止仅靠 <code>Build.MODEL</code> 推断全部功能支持。</td>
+                    <td>纯 Java 单测 + Android 构建与实机回归协议。</td>
+                  </tr>
+                  <tr>
+                    <td><strong><code>apps/ios/</code></strong></td>
+                    <td>（Phase 2）SwiftUI/UIKit 交互、AVFoundation Bayer RAW 探针与拍摄代理、Photos/Files 导出、Swift Bridging。</td>
+                    <td>禁止将 Apple ProRAW 不加区分地送入 Bayer CFA 核心；禁止在探针通过前承诺全机内超分。</td>
+                    <td>每镜头结构化能力报告 + 至少 3 轮真机重复拍摄与外部 DNG 解码。</td>
+                  </tr>
+                  <tr>
+                    <td><strong><code>core/</code></strong></td>
+                    <td>纯 C++17 Bayer 配准、局部网格、多帧 SR/HDR 融合、高光恢复与稳定 C ABI（<code>rawframe_core.h</code>）。</td>
+                    <td>严禁引入 <code>jni.h</code>、Android NDK、UIKit、文件 I/O 或相机权限假设。</td>
+                    <td><code>core/CMakeLists.txt</code> + <code>CoreAbiTest</code> 及既有 <code>Shift*Test.cpp</code> 主机回归。</td>
+                  </tr>
+                  <tr>
+                    <td><strong><code>schemas/</code></strong></td>
+                    <td>跨端 JSON Schema（<code>capture.json</code>、<code>frames.csv</code>、<code>movie.json</code>、能力报告）与版本兼容约定。</td>
+                    <td>禁止破坏性重命名旧字段而不升级 <code>schemaVersion</code>。</td>
+                    <td>JSON Schema 校验 + 新版兼容读取旧版拍摄清单。</td>
+                  </tr>
+                  <tr>
+                    <td><strong><code>tools/</code></strong></td>
+                    <td>统一主机测试入口（<code>run_host_tests.py</code>）、文档校验（<code>check_docs.py</code>）、离线 LUT 预览、Resolve 脚本与报告生成器。</td>
+                    <td>禁止把源码工具混放进被忽略的构建产物目录（如旧 <code>rawcine_build</code>）。</td>
+                    <td>脚本 <code>py_compile</code> 通过 + Resolve 单测通过。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section" id="repo-map">
+            <div class="section-head">
+              <h2>重构后仓库目录全景</h2>
+              <p>已于 2026-12-22 按 Codex 规划完成迁移并验证路径与编译通过。</p>
+            </div>
+            <pre class="directory-tree" role="region" aria-label="重构后的仓库目录结构" tabindex="0"><code>RawFrame-X200s/
+├── README.md                      # 简短项目入口（指向 HTML 文档门户与新命令）
+├── AGENTS.md                      # AI 与协作者工程规则（强制文档随改随更协议）
+├── .gitignore                     # 隔离 build/、.local/、签名密钥与私密媒体
+├── .github/workflows/ci.yml       # 推送及 PR：主机合成回归与 Android 构建两个独立作业
+├── settings.gradle / gradle.properties  # Gradle 插件版本、模块映射与 JVM 配置
+├── gradlew / gradlew.bat / gradle/     # 带分发包校验的跨平台 Wrapper
+├── apps/
+│   ├── android/                   # 主产品线（原 work/rawcine/，包名 lab.x200s.raw，1.18.0）
+│   │   ├── AndroidManifest.xml
+│   │   ├── build.gradle           # :android 应用模块、SDK / ABI、源码映射与外置签名
+│   │   ├── CMakeLists.txt         # NDK 构建 rawshift 与 arm64 专用 rawcodec
+│   │   ├── build.py               # 旧调用方兼容入口，仅转调 Wrapper 并按旧文件名交付
+│   │   ├── native/                # Android JNI 与 X200s 专用编码桥接（portable_shift.cpp / encoder.cpp / shift_jni.h）
+│   │   ├── res/                   # Android 资源
+│   │   ├── src/                   # Java 应用与 Camera2 源码
+│   │   └── tools/                 # Android 侧 Java/C++/Python 回归测试与辅助脚本
+│   └── ios/
+│       └── README.md              # Phase 2 iOS POC 目录占位与技术验证准入门槛
+├── core/                          # 跨平台共享 C++17 Bayer 图像核心
+│   ├── CMakeLists.txt             # 标准 CMake + CTest 构建（macOS / Linux / Windows / NDK）
+│   ├── include/
+│   │   └── rawframe_core.h        # 稳定 C ABI v1.0.0（供 Android JNI、Swift Bridge、桌面工具调用）
+│   ├── src/
+│   │   ├── rawframe_core.cpp      # C ABI 包装与严格边界校验实现
+│   │   ├── shift_align.h          # 纯 C++17 多尺度金字塔与锚点配准
+│   │   ├── shift_merge.h          # 纯 C++17 置信度融合、去马赛克与线性高光恢复
+│   │   ├── shift_dynamic_align.h  # 动态分辨率 64px 局部运动网格配准
+│   │   └── shift_dynamic_merge.h  # 动态分辨率条带化 2× RGB16 融合
+│   └── tests/
+│       └── CoreAbiTest.cpp        # C ABI 端到端主机合成回归测试
+├── schemas/                       # 机器可读版本化数据契约（JSON Schema 2020-12）
+│   ├── capture-manifest.schema.json
+│   ├── frame-record.schema.json
+│   ├── movie-manifest.schema.json
+│   └── capability-report.schema.json
+├── tools/                         # 跨平台工程工具与桌面配套
+│   ├── run_host_tests.py          # 一键主机全套回归（CMake + C++ + 12 Java + Schema + Docs）
+│   ├── check_docs.py              # HTML 文档链接、锚点、标题层级与 Manifest 一致性校验
+│   ├── check_android_apk.py       # 校验调试包签名、ABI 清单、ZIP 与 ELF 段对齐
+│   ├── lut-preview/looks.html     # 离线 LUT 预览页（原 work/rawcine_build/film_web/looks.html）
+│   ├── report-generator/          # 录制报告生成器（chart.html / report.py）
+│   └── resolve/                   # DaVinci Resolve RF-Log 还原助手与单测
+├── docs/                          # 重组后的 HTML-first 工程文档门户（当前站点）
+├── research/
+│   └── experiments/               # 受控新实验归档区（EXP-YYYYMMDD-*.html）
+└── archive/
+    ├── legacy-work/               # 只读冻结：早期原型（raw / rawnext / probe / ev / log / slog / duet / x200-pro 等）
+    └── legacy-outputs/            # 只读冻结：v1.2–v1.18.0 历史指南与 X200s 实测报告（35 份）</code></pre>
+          </section>
+
+          <section class="section" id="android-build">
+            <div class="section-head">
+              <h2>Android 构建、兼容包与签名恢复</h2>
+              <p>单一构建链，详见 <a href="adr/index.html#adr-0005">ADR-0005</a>。根目录启动，Windows 请把 <code>./gradlew</code> 换成 <code>gradlew.bat</code>。</p>
+            </div>
+            <p>使用 JDK 17 和 Android SDK 命令行工具。设置 <code>JAVA_HOME</code>、<code>ANDROID_HOME</code>（或根目录 <code>local.properties</code> 的 <code>sdk.dir</code>）。首次需联网下载工具和插件；无需另装 Gradle 或指定 LLVM。Gradle 9.4.1 Wrapper 校验分发包 SHA-256；AGP 9.2.1 直接编译原 <code>src/</code> 与 <code>res/</code>，不把主机测试打包。</p>
+            <p>应用模块声明 minSdk 30、compileSdk / targetSdk 37。<code>AdaptivePane</code> 按当前窗口切换上下或左右布局；<code>FinderRotation</code> 监听显示变化，<code>BackActivity</code> 仅在有本地操作时注册 API 33+ 返回回调，API 30–32 继续使用旧入口。这些逻辑都在平台适配层。</p>
+            <p><code>DeviceCatalog</code> 保留可拍摄列表并另存探测结果，<code>CapabilityActivity</code> 和 <code>CapabilityReport</code> 共用准入判定。导出在工作线程写入 MediaStore Downloads，写完才清除 IS_PENDING；失败删除本次待发布项。文件不参与历史素材清理，字段边界见<a href="schemas.html#panel-cap">能力报告</a>。</p>
+            <p><code>ControlTray</code> 复用参数区，避免展开时重建相机会话或挤压预览。<code>FinderHud</code> 在显示表面上用 PixelCopy 异步读取 160×120 样本，单个在途请求，完成后至少间隔 180 ms，计算 64 档亮度分布和高光蒙版。关闭两个曝光辅助或退至后台时停止采样；不新建 Camera2 流，不向编码器或 Bayer 算法回写显示结果。</p>
+            <pre><code>sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" "ndk;28.2.13676358" "cmake;3.22.1"
+./gradlew assembleDebug lint
+# 可选：无 JNI 的 Java 回退路径
+./gradlew -PportableOnly=true assembleDebug</code></pre>
+            <ul class="list-compact">
+              <li><strong>常规 Debug：</strong><code>apps/android/build/outputs/apk/debug/android-debug.apk</code>。NDK r28c + CMake 3.22.1 生成四种 ABI（arm64-v8a、armeabi-v7a、x86_64、x86）的 <code>librawshift.so</code>；仅 arm64-v8a 另含 <code>librawcodec.so</code>。不把 X200s 编码库作为通用模式依赖。</li>
+              <li><strong>纯 Java：</strong>输出在模块的 <code>build/portable/outputs/apk/debug/</code>，不配置 NDK，不代表专用链可用。旧命令 <code>python3 apps/android/build.py</code> 与 <code>--portable-only</code> 分别复制为 <code>build/android/RawFrame.apk</code> 和 <code>RawFrame-portable.apk</code>；可用 <code>RAWFRAME_BUILD_DIR</code> 改变复制目录。</li>
+              <li><strong>原签名查找顺序：</strong>环境变量 <code>RAWFRAME_KEYS_DIR</code> → 根目录未跟踪的 <code>local.properties</code> 中 <code>rawframe.keysDir</code> → 已存在的 <code>work/raw_keys/</code> → <code>.local/raw_keys/</code>。建议使用绝对路径（Windows 用正斜杠）。指定或发现目录后，必须成对恢复 <code>debug.p12</code>（PKCS12，别名 <code>probe</code>）和 <code>debug.pass</code>（首行口令），不在命令行传口令，不重建缺失密钥。</li>
+              <li><strong>全新开发环境：</strong>仅未配置且两个备份目录都不存在时使用 AGP 本机默认 Debug 证书。覆盖安装前用 <code>apksigner verify --print-certs</code> 比对新旧 APK 的签名证书摘要，包名相同并不意味着可覆盖。不要通过卸载来规避证书不符，以免丢失原片。</li>
+            </ul>
+          </section>
+
+          <section class="section" id="core-abi">
+            <div class="section-head">
+              <h2>Shared C++ Core C ABI（v1.0.0）</h2>
+              <p>源文件：<a href="../core/include/rawframe_core.h"><code>core/include/rawframe_core.h</code></a></p>
+            </div>
+            <div class="card-grid">
+              <article class="card span-6">
+                <div class="card-kicker">API Surface</div>
+                <h3>已导出的稳定 C 函数</h3>
+                <ul class="list-compact">
+                  <li><code>rf_core_version_string()</code> / <code>rf_status_message()</code>：版本与可读错误诊断。</li>
+                  <li><code>rf_core_dimensions_valid()</code> / <code>rf_core_count_valid()</code>：尺寸与帧数合法性前检。</li>
+                  <li><code>rf_core_buffer_bytes()</code>：精确查询调用方需分配的 16 字节对齐工作区字节数（避免核心内部隐式大分配）。</li>
+                  <li><code>rf_core_align_frame()</code>：单帧对参考帧的局部运动网格配准（支持可选 6 参数仿射初值）。</li>
+                  <li><code>rf_core_merge_stripe()</code>：条带化输出 2× 线性 RGB16，支持多线程按水平条带并行。</li>
+                </ul>
+              </article>
+
+              <article class="card span-6">
+                <div class="card-kicker">Next Step</div>
+                <h3>后续 C ABI 演进（v1.1 规划）</h3>
+                <ul class="list-compact">
+                  <li>将 <code>apps/android/native/portable_shift.cpp</code> 改为直接调用 <code>rf_core_*</code>，并用 <code>NativeShiftCompareTest</code> 验证像素级等价。</li>
+                  <li>扩展 <code>row_stride_bytes != width * 2</code> 支持（直接消费带行填充的 Camera2 / AVFoundation RAW buffer，省去一次拷贝）。</li>
+                  <li>新增可选 <code>rf_imu_prior_t</code> 旋转先验入参，为 P1 阶段 IMU 辅助配准预留扩展槽位。</li>
+                </ul>
+              </article>
+            </div>
+          </section>
+
+          <nav id="doc-pager" class="pager" aria-label="相邻文档导航"></nav>
+          <footer class="doc-footer">
+            <span>架构决策背景见 <a href="adr/index.html">ADR 中心</a></span>
+            <span><a href="schemas.html">下一步：数据契约与测试验证 →</a></span>
+          </footer>
+        </div>
+
+        <aside class="page-toc" aria-label="本页目录">
+          <div class="toc-title">本页目录</div>
+          <nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

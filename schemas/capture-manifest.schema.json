@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rawframe.local/schemas/capture-manifest.schema.json",
+  "title": "RawFrame Capture Manifest (capture.json)",
+  "description": "Per-take capture, timing, calibration, alignment, and fusion summary written by PortableShot / PortableShift / PortableHdr (baseline v1.18.0, with forward-compatible schemaVersion & coreVersion fields).",
+  "type": "object",
+  "required": [
+    "version",
+    "id",
+    "cameraId",
+    "device",
+    "format",
+    "imageFormat",
+    "width",
+    "height",
+    "rotationDegrees",
+    "exifOrientation",
+    "saved",
+    "stage",
+    "frames"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "description": "Manifest schema semver (optional in 1.18.0; required starting in v2 contract).",
+      "examples": ["1.0.0"]
+    },
+    "coreVersion": {
+      "type": "string",
+      "description": "Shared C++ core algorithm version (e.g. rawframe-core 1.0.0).",
+      "examples": ["1.0.0"]
+    },
+    "platform": {
+      "type": "string",
+      "enum": ["android", "ios", "host"],
+      "description": "Capture platform identifier for cross-platform archives."
+    },
+    "version": {
+      "type": "string",
+      "description": "Application version string that produced this take.",
+      "examples": ["1.18.0"]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Z]+_[0-9]{8}_[0-9]{6}_[0-9]{3}$",
+      "description": "Unique capture group directory ID (e.g. PORT_20261222_143012_123)."
+    },
+    "cameraId": {
+      "type": "string",
+      "description": "Camera2 logical/physical ID or AVFoundation device uniqueID."
+    },
+    "device": {
+      "type": "string",
+      "description": "Device model identifier (Build.MODEL on Android)."
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["SINGLE", "BURST", "HDR3", "SHIFT", "HDR_SHIFT"],
+      "description": "High-level capture mode."
+    },
+    "format": {
+      "type": "string",
+      "enum": ["RAW_SENSOR", "RAW10", "RAW12", "JPEG", "BAYER_RAW_IOS", "APPLE_PRORAW"],
+      "description": "Human-readable image format label."
+    },
+    "imageFormat": {
+      "type": "integer",
+      "description": "Platform image format constant (e.g. Android ImageFormat)."
+    },
+    "width": { "type": "integer", "minimum": 1 },
+    "height": { "type": "integer", "minimum": 1 },
+    "rotationDegrees": { "type": "integer", "enum": [0, 90, 180, 270] },
+    "exifOrientation": { "type": "integer", "minimum": 1, "maximum": 8 },
+    "saved": { "type": "integer", "minimum": 0 },
+    "stage": {
+      "type": "string",
+      "enum": ["capturing", "finished", "interrupted"]
+    },
+    "frames": {
+      "type": "string",
+      "description": "Relative path to per-frame CSV timeline (usually frames.csv)."
+    },
+    "rawRowBytes": { "type": "integer", "minimum": 0 },
+    "rawStorageBits": { "type": "integer", "enum": [10, 12, 14, 16] },
+    "rawLayout": { "type": "string" },
+    "cfa": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3,
+      "description": "Bayer CFA pattern enum (0=RGGB, 1=GRBG, 2=GBRG, 3=BGGR)."
+    },
+    "whiteLevel": { "type": ["integer", "null"], "minimum": 1 },
+    "blackLevel": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "burstDepth": { "type": "integer", "minimum": 1 },
+    "rawMinFrameNs": { "type": "integer", "minimum": 0 },
+    "rawStallNs": { "type": "integer", "minimum": 0 },
+    "burstFallback": { "type": "string" },
+    "captureFps": { "type": "number", "minimum": 0 },
+    "meanIntervalMs": { "type": "number", "minimum": 0 },
+    "maxIntervalMs": { "type": "number", "minimum": 0 },
+    "firstNs": { "type": "integer", "minimum": 0 },
+    "lastNs": { "type": "integer", "minimum": 0 },
+    "bytesTotal": { "type": "integer", "minimum": 0 },
+    "rawFallbacks": { "type": "integer", "minimum": 0 },
+    "firstDngError": { "type": "string" },
+    "focusSamples": { "type": "integer", "minimum": 0 },
+    "focusMinDiopters": { "type": "number" },
+    "focusMaxDiopters": { "type": "number" },
+    "lensMovingFrames": { "type": "integer", "minimum": 0 },
+    "shiftTarget": { "type": "integer", "enum": [16, 32, 48, 64] },
+    "shiftHdr": { "type": "boolean" },
+    "bracketStops": { "type": "integer", "enum": [1, 2, 3] },
+    "bracketEv": {
+      "type": "array",
+      "items": { "type": "integer" }
+    },
+    "shiftEngine": {
+      "type": "string",
+      "enum": ["native-grid", "java-affine", "core-c-abi"]
+    },
+    "shiftFallback": { "type": "string" },
+    "shiftAccepted": { "type": "integer", "minimum": 0 },
+    "shiftReference": { "type": "integer", "minimum": 0 },
+    "shiftPhaseCoverage": { "type": "number", "minimum": 0 },
+    "shiftSupportPercent": { "type": "number", "minimum": 0, "maximum": 100 },
+    "shiftRegistrationMs": { "type": "integer", "minimum": 0 },
+    "shiftMergeMs": { "type": "integer", "minimum": 0 },
+    "shiftComplete": { "type": "boolean" },
+    "hdrComplete": { "type": "boolean" },
+    "linearDng": { "type": "string" },
+    "galleryUri": { "type": "string" },
+    "issue": { "type": "string" }
+  },
+  "additionalProperties": true
+}

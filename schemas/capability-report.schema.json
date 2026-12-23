@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rawframe.local/schemas/capability-report.schema.json",
+  "title": "RawFrame Device & Per-Lens Capability Report",
+  "description": "Cross-platform (Android Camera2 / iOS AVFoundation) structured hardware probe and real-device verification record. Contains NO photos or media.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "generatedAt",
+    "platform",
+    "appVersion",
+    "device",
+    "lenses"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "platform": { "type": "string", "enum": ["android", "ios", "ipados"] },
+    "appVersion": { "type": "string", "examples": ["1.18.0"] },
+    "coreVersion": { "type": "string", "examples": ["1.0.0"] },
+    "evidenceLevel": {
+      "type": "string",
+      "enum": ["declared-only", "session-opened", "short-burst-verified", "full-qa-verified"],
+      "description": "Distinguishes API declaration from actual real-device capture verification."
+    },
+    "device": {
+      "type": "object",
+      "required": ["manufacturer", "model", "osVersion", "osBuild"],
+      "properties": {
+        "manufacturer": { "type": "string" },
+        "model": { "type": "string" },
+        "skuRegion": { "type": "string" },
+        "soc": { "type": "string" },
+        "osVersion": { "type": "string" },
+        "osBuild": { "type": "string" },
+        "apiLevel": { "type": ["integer", "null"] },
+        "is64BitProcess": { "type": "boolean" },
+        "isLowRamDevice": { "type": "boolean" },
+        "maxHeapMiB": { "type": "number", "minimum": 0 }
+      }
+    },
+    "unavailableLenses": {
+      "type": "array",
+      "description": "Optional probes with incomplete public metadata. No facing, Bayer eligibility or capture success is inferred.",
+      "items": {
+        "type": "object",
+        "required": ["cameraId", "reason"],
+        "properties": {
+          "cameraId": { "type": "string" },
+          "physicalId": { "type": ["string", "null"] },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "lenses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["cameraId", "facing", "bayerRawAvailable", "modes"],
+        "properties": {
+          "cameraId": { "type": "string" },
+          "physicalId": { "type": ["string", "null"] },
+          "facing": { "type": "string", "enum": ["back", "front", "external"] },
+          "focalLengthMm": { "type": ["number", "null"], "minimum": 0 },
+          "sensorOrientationDeg": { "type": "integer", "enum": [0, 90, 180, 270] },
+          "bayerRawAvailable": { "type": "boolean" },
+          "appleProRawAvailable": {
+            "type": "boolean",
+            "description": "iOS only: tracked separately from Bayer RAW; never satisfies Bayer MFSR gate."
+          },
+          "cfaPattern": { "type": ["string", "null"], "enum": ["RGGB", "GRBG", "GBRG", "BGGR", null] },
+          "whiteLevel": { "type": ["integer", "null"] },
+          "dynamicWhiteLevel": { "type": "boolean" },
+          "manualSensorExposure": { "type": "boolean" },
+          "rawFormats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["format", "width", "height", "storageBits"],
+              "properties": {
+                "format": { "type": "string" },
+                "width": { "type": "integer", "minimum": 1 },
+                "height": { "type": "integer", "minimum": 1 },
+                "storageBits": { "type": "integer" },
+                "minFrameDurationNs": { "type": ["integer", "null"] },
+                "stallDurationNs": { "type": ["integer", "null"] },
+                "highResOnly": { "type": "boolean" }
+              }
+            }
+          },
+          "modes": {
+            "type": "object",
+            "description": "Per-mode qualification result and explicit reason when disabled or partial.",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["status"],
+              "properties": {
+                "status": { "type": "string", "enum": ["PASS", "PARTIAL", "FAIL", "UNKNOWN", "UNSUPPORTED"] },
+                "reason": { "type": "string" },
+                "measuredFps": { "type": ["number", "null"] },
+                "mergeMs": { "type": ["integer", "null"] },
+                "peakRamMiB": { "type": ["number", "null"] },
+                "testedAt": { "type": ["string", "null"], "format": "date" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

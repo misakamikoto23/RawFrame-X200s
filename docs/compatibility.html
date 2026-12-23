@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11251f">
+  <meta name="description" content="原帧 RAW Android Camera2 与 iOS AVFoundation 设备兼容矩阵、逐镜头准入门槛及系统分发合规提醒。">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>设备兼容矩阵 · 原帧 RAW 工程文档</title>
+  <link rel="stylesheet" href="assets/docs.css">
+  <script defer src="assets/site-manifest.js"></script>
+  <script defer src="assets/docs.js"></script>
+</head>
+<body data-doc-id="compatibility" data-doc-root=".">
+  <a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+  <div class="site-shell">
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航栏"><a class="brand" href="index.html">返回文档总览</a></aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+          <nav class="breadcrumb" aria-label="面包屑导航"><ol><li><a href="index.html">工程文档</a></li><li><a href="compatibility.html" aria-current="page">设备兼容矩阵</a></li></ol></nav>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
+          <span class="version-pill">1.18.0 · 2026-12-22</span>
+        </div>
+      </header>
+
+      <div class="page-layout">
+        <div class="content">
+          <header class="page-heading">
+            <p class="eyebrow">Compatibility Evidence Matrix</p>
+            <h1 id="main-content" tabindex="-1">功能兼容性，而非静态机型名单</h1>
+            <p class="lede">相机能力必须按“设备型号 / 地区 SKU / 系统 Build / 物理镜头 ID / 输出格式”逐项实测。API 声明仅表示候选能力，<code>待实测</code> 或 <code>未知</code> 绝不默认为支持。</p>
+            <div class="doc-meta">
+              <span class="status-pill">持续维护 · 随实机报告更新</span>
+              <span class="tag">Schema：capability-report.schema.json</span>
+            </div>
+          </header>
+
+          <section class="section" id="matrix">
+            <div class="section-head">
+              <h2>平台与设备能力矩阵</h2>
+              <p>支持按平台、验证状态与关键词即时筛选。</p>
+            </div>
+
+            <div class="filter-bar" data-filter-group="compat">
+              <label for="platform-filter">平台</label>
+              <select id="platform-filter" data-filter-key="platform">
+                <option value="all">全部平台</option>
+                <option value="android">Android</option>
+                <option value="ios">iOS / iPadOS</option>
+              </select>
+              <label for="status-filter">证据状态</label>
+              <select id="status-filter" data-filter-key="status">
+                <option value="all">全部状态</option>
+                <option value="verified">已有实测</option>
+                <option value="partial">主机 / 部分验证</option>
+                <option value="planned">待真机验证 / 规划</option>
+                <option value="none">尚未实现</option>
+              </select>
+              <label for="compat-search">搜索</label>
+              <input id="compat-search" type="search" data-filter-text placeholder="如 X200s、Ace 2、ProRAW…">
+              <span class="filter-count" data-filter-count></span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <caption>Android 与 iOS 平台各设备范围的功能覆盖与当前证据状态</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">平台 / 设备范围</th>
+                    <th scope="col">基础拍摄</th>
+                    <th scope="col">Bayer RAW / DNG</th>
+                    <th scope="col">多帧 SR / HDR</th>
+                    <th scope="col">Log / HLG / 视频</th>
+                    <th scope="col">证据状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr data-filter-item="compat" data-platform="android" data-status="verified">
+                    <td><strong>vivo X200s · 专用路径</strong></td>
+                    <td>Camera2 基线（1× / 3×）</td>
+                    <td>专用传感器路径 + CinemaDNG</td>
+                    <td>专用 16/32/64 张与 48 张 HDR 超分</td>
+                    <td>专用 4K 10-bit Log / LUT 导出</td>
+                    <td><span class="state verified">已有实测</span><br><small>限定当时固件与版本；需随 Gradle 迁移复测。</small></td>
+                  </tr>
+                  <tr data-filter-item="compat" data-platform="android" data-status="partial">
+                    <td><strong>Android 通用模式 · 合成输入</strong></td>
+                    <td>完整代码路径</td>
+                    <td>RAW_SENSOR / RAW10 / RAW12 解包与 DNG</td>
+                    <td>C++ Core + Java 回退回归全部通过</td>
+                    <td>RAW→Log（8 位）与 HLG10 准入检测</td>
+                    <td><span class="state partial">主机验证</span><br><small>合成测试不等于多品牌真机驱动通过。</small></td>
+                  </tr>
+                  <tr data-filter-item="compat" data-platform="android" data-status="planned">
+                    <td><strong>OnePlus Ace 2</strong></td>
+                    <td>通用 Camera2 候选</td>
+                    <td>需逐镜头验证 RAW 尺寸与电平</td>
+                    <td>需实测连拍间隔、C++ 配准率与相册发布</td>
+                    <td>需实测 H.264/HEVC Log 渲染帧率与温升</td>
+                    <td><span class="state planned">待真机验证</span></td>
+                  </tr>
+                  <tr data-filter-item="compat" data-platform="android" data-status="planned">
+                    <td><strong>Sony Xperia 5 III</strong></td>
+                    <td>通用 Camera2 候选</td>
+                    <td>需逐镜头验证 RAW 格式与元数据</td>
+                    <td>需实测连续请求队列、融合与耗时</td>
+                    <td>需验证 codec、色彩与长录温控</td>
+                    <td><span class="state planned">待真机验证</span></td>
+                  </tr>
+                  <tr data-filter-item="compat" data-platform="android" data-status="planned">
+                    <td><strong>其他 Android 11+ OEM</strong></td>
+                    <td>API 30+ 可安装</td>
+                    <td>取决于公开可读 RAW 与 CFA/电平元数据</td>
+                    <td>受限于 26MP 上限、帧间隔、内存与配准门槛</td>
+                    <td>取决于编码器与 HLG10+SDR 双路组合</td>
+                    <td><span class="state planned">未知 / 按探针分级</span></td>
+                  </tr>
+                  <tr data-filter-item="compat" data-platform="ios" data-status="none">
+                    <td><strong>全部 iPhone / iPad（现状）</strong></td>
+                    <td>当前仓库无 iOS App</td>
+                    <td>无 AVFoundation 采集层</td>
+                    <td>无 iOS 机内融合实现</td>
+                    <td>无 iOS Log/HLG 路径</td>
+                    <td><span class="state none">尚未实现</span></td>
+                  </tr>
+                  <tr data-filter-item="compat" data-platform="ios" data-status="planned">
+                    <td><strong>未来 iPhone RAW POC</strong></td>
+                    <td>Phase 2 先交付能力探针</td>
+                    <td>仅在运行时识别到 Bayer RAW 后开放</td>
+                    <td>需 3–4 机型实测连拍节奏与质量门槛</td>
+                    <td>视频另立档位，不继承静态 RAW 结论</td>
+                    <td><span class="state planned">Phase 2 规划</span></td>
+                  </tr>
+                  <tr data-filter-item="compat" data-platform="ios" data-status="planned">
+                    <td><strong>未来 iPad 分支</strong></td>
+                    <td>独立大屏 UI 与探针</td>
+                    <td>不假定所有 iPad 公开 Bayer RAW</td>
+                    <td>按具体后置镜头分级，或走离线导入</td>
+                    <td>独立实测</td>
+                    <td><span class="state planned">Phase 3 规划</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="empty-state" data-filter-empty="compat">当前筛选条件下没有匹配的设备记录。</p>
+          </section>
+
+          <section class="section" id="gates">
+            <div class="section-head">
+              <h2>关键平台准入与合规边界</h2>
+              <p>跨端移植与上架分发前必须逐项过关的硬约束。</p>
+            </div>
+            <div class="card-grid">
+              <article class="card span-6">
+                <div class="card-kicker">iOS · AVFoundation Gate</div>
+                <h3>Apple ProRAW 不等于未处理 Bayer RAW</h3>
+                <p>Apple 明确区分 Bayer RAW pixel format 与 Apple ProRAW。ProRAW 已包含 Apple 计算摄影与多帧融合流程，<strong>不可无条件喂给论文式 Bayer CFA 多帧超分核心</strong>。</p>
+                <ul class="list-compact">
+                  <li>必须在会话配置后查询 <code>availableRawPhotoPixelFormatTypes</code> 并明确过滤 Bayer 类型。</li>
+                  <li>若部分机型仅支持 ProRAW 或连拍帧距不足以形成子像素覆盖，iOS 端应诚实降级为“单帧 RAW / ProRAW 拍摄 + 离线导入融合”。</li>
+                  <li>多摄功能需单独核验 <code>AVCaptureMultiCamSession</code> 及其热/硬件成本，不继承单摄资格。</li>
+                </ul>
+              </article>
+
+              <article class="card span-6">
+                <div class="card-kicker">Android · Play &amp; SDK Gate</div>
+                <h3>API 36/37 上架门槛与大屏旋转兼容</h3>
+                <p>当前 <code>apps/android/build.gradle</code> 为 <code>minSdk=30</code>、<code>compileSdk=37</code>、<code>targetSdk=37</code>。以 APK 合并清单复核；构建通过不是商店审核结论。</p>
+                <ul class="list-compact">
+                  <li>API 37 达到本项目 API 36/37 的数值目标。提交前按 <a href="https://support.google.com/googleplay/android-developer/answer/11926878">Google Play 官方要求</a>重新核对应用类型、截止日期与例外，不用路线规划日期替代实际政策。</li>
+                  <li>启动检测、两种取景模式、历史页和合成导出检测已解除竖屏限制。以应用当前窗口分栏；取景与触点共用显示变换，拍摄文件的方向仍由传感器独立计算。</li>
+                  <li><strong>模拟器验证（非实机）：</strong>API 30 手机横竖屏；API 37 平板四向旋转、分屏和历史页往返；API 37 折叠屏展开、半开、合拢、再展开。OEM 变焦、多物理摄像头切换时的传感器方向和 X200s 专用链仍须实测。</li>
+                </ul>
+              </article>
+            </div>
+          </section>
+
+          <section class="section" id="record-fields">
+            <div class="section-head">
+              <h2>新增实机记录的必填字段</h2>
+              <p>同一机型升级系统 OTA、切换物理镜头或升级 Core 版本后必须重新打点。</p>
+            </div>
+            <div class="card-grid">
+              <article class="card span-4">
+                <div class="card-kicker">Identity</div>
+                <h3>设备与版本标识</h3>
+                <p class="subtle">品牌 / 地区 SKU / SoC / OS Build / App 版本 / Core 版本 / Schema 版本 / 测试日期。</p>
+              </article>
+              <article class="card span-4">
+                <div class="card-kicker">Per-Lens Input</div>
+                <h3>镜头与流规格</h3>
+                <p class="subtle">逻辑与物理 Camera ID、焦距、RAW 格式与位深、CFA、行步幅、白黑电平、实测帧间隔（ms）。</p>
+              </article>
+              <article class="card span-4">
+                <div class="card-kicker">Outcome</div>
+                <h3>实测与外部解码</h3>
+                <p class="subtle">各模式 PASS/PARTIAL/FAIL/UNKNOWN、有效帧占比、融合耗时、峰值内存、温升与第三方 DNG 打开验证。</p>
+              </article>
+            </div>
+          </section>
+
+          <nav id="doc-pager" class="pager" aria-label="相邻文档导航"></nav>
+          <footer class="doc-footer">
+            <span>状态词标准：已有实测 / 主机验证 / 待真机验证 / 尚未实现</span>
+            <span><a href="schemas.html">查看 capability-report.schema.json →</a></span>
+          </footer>
+        </div>
+
+        <aside class="page-toc" aria-label="本页目录">
+          <div class="toc-title">本页目录</div>
+          <nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

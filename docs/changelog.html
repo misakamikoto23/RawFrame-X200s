@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11251f">
+  <meta name="description" content="原帧 RAW 演进日志：记录目录重构、C++ 核心抽离、文档体系改版及 Android 1.2 至 1.18.0 里程碑。">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>演进与变更日志 · 原帧 RAW 工程文档</title>
+  <link rel="stylesheet" href="assets/docs.css">
+  <script defer src="assets/site-manifest.js"></script>
+  <script defer src="assets/docs.js"></script>
+</head>
+<body data-doc-id="changelog" data-doc-root=".">
+  <a class="skip-link visually-hidden" href="#main-content">跳转到正文</a>
+  <div class="site-shell">
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航栏"><a class="brand" href="index.html">返回文档总览</a></aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar">☰</button>
+          <nav class="breadcrumb" aria-label="面包屑导航"><ol><li><a href="index.html">工程文档</a></li><li><a href="changelog.html" aria-current="page">演进与变更日志</a></li></ol></nav>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-search-btn" id="open-search-top" aria-label="全站搜索文档">⌕ 搜索</button>
+          <span class="version-pill">Changelog</span>
+        </div>
+      </header>
+
+      <div class="page-layout">
+        <div class="content">
+          <header class="page-heading">
+            <p class="eyebrow">Project Changelog</p>
+            <h1 id="main-content" tabindex="-1">演进与变更日志</h1>
+            <p class="lede">记录仓库结构、共享算法核心、产品功能、兼容矩阵与文档体系的每一次关键变化。每次功能发版或架构调整都应在此页顶部追加一条条目，而非覆盖旧记录。</p>
+            <div class="doc-meta">
+              <span class="status-pill live">持续更新</span>
+              <span class="tag">最新基线：2026-12-23</span>
+            </div>
+          </header>
+
+          <section class="section" id="log-2026-12-22">
+            <div class="section-head">
+              <h2>近期工程里程碑（2026-12）</h2>
+              <p>按时间倒序记录，直接关联对应目录与校验结果。</p>
+            </div>
+            <div class="timeline">
+              <article class="timeline-item">
+                <div class="timeline-date">2026-12-23<span>T1.2 · 通用取景</span></div>
+                <div>
+                  <h3>内联选择、EV 滑杆与预览辅助</h3>
+                  <p>替换通用模式的 9 类参数弹窗、帮助与包围档入口；保留快门、点按对焦和设备检测。增加网格、双轴水平仪、亮度直方图、预览高光斑马纹，详见<a href="product-ux.html#inline-controls">交互说明</a>。</p>
+                  <p>API 30 / 37 模拟器验证横滑调整、EV 归零、切换镜头、LUT 和折叠切换。模拟图案试拍保存了 16 张 DNG，但仅 1 帧通过配准，未产出合成图；不据此调整拒帧阈值或认定真机画质。</p>
+                </div>
+              </article>
+              <article class="timeline-item">
+                <div class="timeline-date">2026-12-22<span>T1.1 · 镜头检测</span></div>
+                <div>
+                  <h3>逐镜头卡片、不可用原因与本地 JSON 导出</h3>
+                  <p>区分逻辑相机、物理镜头与无法完整探测的项。新增可选 <code>unavailableLenses</code>，旧报告仍可读。API 30 手机、API 37 平板和折叠屏模拟器从界面实际导出 3 份报告（5 / 4 / 4 条镜头记录），通过 Draft 2020-12、字段白名单、声明等级及敏感字段检查。只证明导出流程，不进入真机兼容矩阵。</p>
+                </div>
+              </article>
+              <article class="timeline-item">
+                <div class="timeline-date">2026-12-22<span>T0.5 · 窗口适配</span></div>
+                <div>
+                  <h3>目标 API 37、旋转取景与分栏历史页</h3>
+                  <p>去掉五处竖屏锁；宽窗把控制区放到取景右侧，历史筛选置左。预览旋转、焦点逆映射和系统栏避让随窗口调整。API 33+ 通过系统回调截获局部返回，API 30–32 保留兼容入口。APK 检查新增包名、入口、SDK 与方向断言。</p>
+                  <p>API 37 平板模拟器 0°/90°/270°/180° 的通用模拟取景量得 984×1312 或 1580×1185；双应用分屏为 656×874。折叠模拟器内屏 1135×1514、外屏 842×1122，半开及返回均未崩溃。API 30 手机模拟器验证取景、历史与检测旋转。未替代真机的镜头、色彩或 X200s 专用链复测。</p>
+                </div>
+              </article>
+              <article class="timeline-item">
+                <div class="timeline-date">2026-12-22<span>T0.4 · CI</span></div>
+                <div>
+                  <h3>推送与 PR 分别验证主机合成回归和 Android 构建</h3>
+                  <p>新增只读 <a href="../.github/workflows/ci.yml">GitHub Actions 工作流</a>，运行严格主机与文档检查、Resolve 离线测试、Gradle Debug / Lint。新增 APK 复核，防止迁移后遗漏 ABI、纯 Java 包夹带库或大页对齐回退。<a href="schemas.html#continuous-integration">证据范围</a>不含真机、真实素材或原机签名。</p>
+                  <p>本地 <code>actionlint</code>、推送和 PR 触发解析通过；macOS arm64 与 Ubuntu 24.04 x86_64 容器均通过严格主机回归、Resolve、Gradle Debug / Lint 及两类 APK 复核。使用本地 <code>act</code> 分别跑通两项作业与摘要。未推送，未记作 GitHub 托管运行成功。</p>
+                </div>
+              </article>
+              <article class="timeline-item">
+                <div class="timeline-date">2026-12-22<span>T0.3 · Android 构建</span></div>
+                <div>
+                  <h3>用 Gradle Wrapper、AGP 和 NDK/CMake 替换 Windows 手工编译链</h3>
+                  <p>保持包名、版本、原 Java 目录与四 ABI / arm64 分工。旧脚本转调 Gradle，保留兼容包和旧输出名。签名备份缺件时停止，不生成替代证书。见 <a href="adr/index.html#adr-0005">ADR-0005</a> 与 <a href="architecture.html#android-build">构建规程</a>。</p>
+                  <p>修复首轮 Lint 的 21 项错误（版本保护、旧 API 兼容与 HDR 循环缩进），未关闭检查。macOS arm64 / JDK 17 的独立目录构建与 Lint 通过（迁移时 0 错误、65 警告）；常规包 5 个 ELF 均为 16 KiB 段对齐，纯 Java 包 0 个库，签名和 ZIP 对齐通过。主机 <code>--full --strict-docs</code>、Resolve、JNI 与合成 HDR/配准回归通过。</p>
+                  <p>API 37 平板模拟器：用一次性 PKCS12（别名 probe）签署旧清单的手工 Java 包，再以同一证书 <code>adb install -r</code> 安装 Gradle 常规包，首次安装时间与相机授权保留，通用取景启动。环境变量、本地属性及两处备份路径均核对证书；缺件拒绝构建。未使用旧机真实密钥，未证明 OEM 实拍或 Windows 构建。</p>
+                </div>
+              </article>
+              <article class="timeline-item">
+                <div class="timeline-date">2026-12-22<span>目录重构 + 文档 2.0</span></div>
+                <div>
+                  <h3>落地分层目录架构、Shared C++ Core C ABI 与重组后的文档门户</h3>
+                  <ul class="list-compact">
+                    <li><strong>目录结构优化</strong>：用 <code>git mv</code> 将 <code>work/rawcine</code> 迁入 <code>apps/android/</code>；抽离 4 份纯 C++17 Bayer 核心头文件至 <code>core/src/</code>；分离 <code>looks.html</code>、<code>report.py</code>、<code>resolve/</code> 至 <code>tools/</code>；冻结历史实验与 35 份旧版指南至 <code>archive/legacy-work/</code> 与 <code>archive/legacy-outputs/</code>。</li>
+                    <li><strong>共享核心与契约</strong>：新建 <code>core/include/rawframe_core.h</code> 稳定 C ABI（v1.0.0）、<code>core/CMakeLists.txt</code>、<code>CoreAbiTest.cpp</code> 以及 4 份 <code>schemas/*.schema.json</code>。</li>
+                    <li><strong>统一验证入口</strong>：新增 <code>tools/run_host_tests.py</code> 与 <code>tools/check_docs.py</code>，主机实测 CMake/C++、12 项纯 Java 单测、Resolve 测试与 Schema 校验全部通过。</li>
+                    <li><strong>文档重组</strong>：建立四支柱单一真相源与 <code>site-manifest.js</code> 单点驱动导航/跨页搜索；补充竞品与真码 UX 审计专题页、ADR 中心、归档索引与 <code>AGENTS.md</code> 随改随更协作规则。</li>
+                  </ul>
+                </div>
+              </article>
+
+              <article class="timeline-item">
+                <div class="timeline-date">2026-12-22<span>基线评估 · Codex</span></div>
+                <div>
+                  <h3>完成 ab204da 静态评估与首批 HTML-first 文档框架</h3>
+                  <p>Codex 对 <code>main</code>（<code>ab204da</code> / Android 1.18.0）完成代码盘点、Google MFSR 论文边界澄清、Android/iOS 兼容分析与长期目录规划，并建立初代 <code>docs/</code> 站点。原始评估报告已作为只读快照保存在 <a href="reports/project-assessment.html">基线评估快照（2026-12-22）</a>。</p>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section class="section" id="history-timeline">
+            <div class="section-head">
+              <h2>Android 应用演进史（v1.2 → v1.18.0）</h2>
+              <p>汇总自 <code>archive/legacy-outputs/</code> 的历史阶段指南，保留版本适用边界。</p>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <caption>原帧 RAW 历史功能里程碑与对应归档文档</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">版本阶段</th>
+                    <th scope="col">核心变化</th>
+                    <th scope="col">主要适用范围</th>
+                    <th scope="col">归档参考</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1.18.0</strong></td>
+                    <td>通用模式支持 C++ 多尺度局部网格超分（4 ABI <code>librawshift.so</code>）、点按对焦、16 种预览端 LUT 监看与实时 RAW Log 监看。</td>
+                    <td>Android 11+（通用模式主机已测，Ace 2 / Xperia 待真机）；X200s 保留专用链</td>
+                    <td><code>archive/legacy-outputs/原帧RAW-1.18.0通用相机使用指南.md</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>1.14.0 – 1.17.0</strong></td>
+                    <td>引入通用 Camera2 模式、首次设备检测、连拍队列调速（自动/高速/兼容）、通用 RAW→Log（8 位）、HLG10 与 1.17.0 超分算法对照分析。</td>
+                    <td>跨 OEM 探索阶段</td>
+                    <td><code>原帧RAW-1.14.0~1.17.0通用相机使用指南.md</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>1.12.0 – 1.13.0</strong></td>
+                    <td>新增分组拍摄历史页、相册/下载与内部原片分离清理、全库一键清理（默认保护未合成原片）。</td>
+                    <td>X200s 主线 + 模拟单测</td>
+                    <td><code>原帧RAW-1.12.0 / 1.13.0</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>1.9.0 – 1.11.0</strong></td>
+                    <td>“摇摇乐”手持多帧超分（16/32/64 张及 48 张 HDR 超分）、传感器线性空间高光修复、1 秒慢快门与包围曝光。</td>
+                    <td>vivo X200s 1× / 3×</td>
+                    <td><code>原帧RAW-1.9.0~1.11.0摇摇乐试拍指南.md</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>1.2 – 1.8.0</strong></td>
+                    <td>X200s 4K 10 位 Log 录制、CinemaDNG、18% 灰卡标定、回放 EV/LUT 导出、DaVinci Resolve RF-Log 还原脚本与离线 LUT 预览。</td>
+                    <td>vivo X200s 专用路径</td>
+                    <td><code>原帧RAW-1.2~1.8.0使用说明.md</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>早期原型</strong></td>
+                    <td>Camera2 能力探针、双摄独立曝光与机内融合实验、OIS/EIS 边界测试、SOF3 无损压缩实验。</td>
+                    <td>研发验证阶段（已冻结）</td>
+                    <td><code>archive/legacy-work/</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <nav id="doc-pager" class="pager" aria-label="相邻文档导航"></nav>
+          <footer class="doc-footer">
+            <span>维护触发：每次版本发布、目录变更或架构迁移后立即追加</span>
+            <span><a href="governance.html">查看文档更新规范 →</a></span>
+          </footer>
+        </div>
+
+        <aside class="page-toc" aria-label="本页目录">
+          <div class="toc-title">本页目录</div>
+          <nav class="toc-nav" id="page-toc-nav" aria-label="本页章节导航"></nav>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
