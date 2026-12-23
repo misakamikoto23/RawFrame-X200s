@@ -13,6 +13,8 @@ import android.util.Size;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import static lab.x200s.raw.DeviceCatalog.*;
 import static lab.x200s.raw.PortableCamera.*;
 
@@ -29,6 +31,10 @@ public final class PortableActivity extends BackActivity implements TextureView.
     private PortableVideo.Option movie;
     private LogProfile curve;
     private TextView speedKey;
+    private TextView sceneKey, budget;
+    private StabilityRing ring;
+    private long freeBytes = -1;
+    private final ExecutorService storage = Executors.newSingleThreadExecutor();
     private int speedMode;
     private boolean lowRam;
     private Output logSource;
@@ -82,7 +88,8 @@ public final class PortableActivity extends BackActivity implements TextureView.
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);SafeArea.bind(this,root);
         LinearLayout top=row(root,50);
-        TextView logo=key(top,"原帧 RAW",1.32f,v->about());logo.setTextColor(WHITE);
+        TextView logo=key(top,"原帧 RAW",1.24f,v->about());logo.setTextColor(WHITE);
+        sceneKey=key(top,"场景",.84f,v->scenes());sceneKey.setTextColor(AMBER);
         mode=key(top,"辅助",.8f,v->showGuides());mode.setTextColor(AMBER);
         probe=key(top,"设备检测",1.22f,v->report());
         history=key(top,"历史",.86f,v->startActivity(new Intent(this,HistoryActivity.class)));
@@ -95,6 +102,7 @@ public final class PortableActivity extends BackActivity implements TextureView.
         texture.setOpaque(false);
         texture.setSurfaceTextureListener(this);
         guides=new FinderHud(this);stage.addView(guides,M,M);
+        ring=new StabilityRing(this);stage.addView(ring,M,M);
         marker=new FocusBox();stage.addView(marker,M,M);
         new FinderRotation(texture,this::transform);
         texture.setOnTouchListener((v,e)->{
@@ -136,7 +144,22 @@ public final class PortableActivity extends BackActivity implements TextureView.
         speedKey=key(opts,"自动",.90f,v->speedOptions());
         extra=key(opts,"单张",1.25f,v->{if(video)profiles();else sequence();});
         extra.setOnTouchListener(new QuickAdjust());
-        format=key(row(parameters,48),"",1,v->formats());format.setTextColor(AMBER);
+        LinearLayout formatGroup=new LinearLayout(this);
+        formatGroup.setOrientation(LinearLayout.VERTICAL);
+        formatGroup.setGravity(Gravity.CENTER);
+        parameters.addView(formatGroup,M,dp(48));
+        format=text("",14,AMBER);
+        format.setSingleLine();
+        format.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        format.setOnClickListener(v->formats());
+        formatGroup.addView(format,new LinearLayout.LayoutParams(M,0,1));
+        budget=text("",12,SOFT);
+        budget.setSingleLine();
+        budget.setBackground(pill(0xff202329));
+        budget.setPadding(dp(9),0,dp(9),0);
+        budget.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        budget.setOnClickListener(v->formats());
+        formatGroup.addView(budget,W,dp(23));
         LinearLayout controls=row(deck,88);
         stillKey=key(controls,"照片",1,v->switchMode(false));
         shutter=new ButtonFace();controls.addView(shutter,dp(90),dp(86));
@@ -309,6 +332,45 @@ public final class PortableActivity extends BackActivity implements TextureView.
             reopen();
         });
     }
+    private Output presetRaw(int frames) {
+        if (frames == 1) return lens.fastRaw();
+        if (lens.canShift(photo, frames)) return photo;
+        for (Output option : lens.outputs) if (lens.canShift(option, frames)) return option;
+        return null;
+    }
+
+    private void scenes() {
+        if (!idle()) return;
+        Output detail = presetRaw(16);
+        Output hdr = presetRaw(48);
+        Output quick = presetRaw(1);
+        Output log = lens.logSources.isEmpty() ? null : lens.logSources.get(0);
+        String rawHint = lens.hasRaw() ? "无合适尺寸" : "无 RAW";
+        String logHint = lens.hasRaw() ? "无匹配编码" : "无 RAW";
+        String[] titles = {
+            "手持细节\n" + (detail == null ? rawHint : "16 张超分"),
+            "大光比静物\n" + (hdr != null ? "HDR 48 张" : !lens.manual ? "需手动曝光" : rawHint),
+            "快速单拍\n" + (quick == null ? rawHint : "RAW"),
+            "电影灰片\n" + (log == null ? logHint : "RF-Log")
+        };
+        Output[] choices = {detail, hdr, quick, log};
+        tray.scenes(titles, i -> choices[i] != null, i -> {
+            if (!idle()) return;
+            status = "";
+            if (i == 3) {
+                video = true;
+                setLog(LogProfile.RFLOG, log);
+                return;
+            }
+            boolean changeStream = video || photo != choices[i] || state == ERROR;
+            video = false;
+            photo = choices[i];
+            count = i == 0 ? -16 : i == 1 ? -48 : 1;
+            if (count == -48) bracketStops = 1;
+            if (changeStream) reopen();
+            else drawControls();
+        });
+    }
     private String profileName(){
         return curve!=null?curve.name():movie!=null&&movie.hlg?"HLG10":"SDR";
     }
@@ -423,7 +485,7 @@ public final class PortableActivity extends BackActivity implements TextureView.
         if(!lens.canShift(photo,n))return title+"\n"+(n==48&&!lens.manual?"镜头未开放手动曝光":"请选择兼容的 RAW 尺寸");
         int w=photo.size.getWidth(),h=photo.size.getHeight();
         title+=PortableNativeShift.supports(w,h,n)?" · C++":" · Java";
-        long bytes=PortableShift.bytes(w,h,n)+(256L<<20);
+        long bytes=PortableShift.bytes(w,h,n)+CaptureBudget.RESERVE;
         return String.format(Locale.CHINA,"%s\n预留 %.1f GiB",title,
             Math.ceil(bytes*10.0/(1L<<30))/10);
     }
@@ -450,10 +512,11 @@ public final class PortableActivity extends BackActivity implements TextureView.
                     tray.choices("48 张 HDR 超分 · 每档 16 张",stops,bracketStops-1,j->{
                         if(!idle()||video||!lens.canShift(photo,48))return;
                         count=-48;bracketStops=j+1;
+                        status="";
                         BracketDialog.save(this,bracketStops);
                         drawControls();
                     });
-                }else{count=PHOTO_MODES[i];drawControls();}
+                }else{count=PHOTO_MODES[i];status="";drawControls();}
             });
     }
     private String evTitle(int steps){
@@ -529,6 +592,7 @@ public final class PortableActivity extends BackActivity implements TextureView.
                 }while(!modeAvailable(PHOTO_MODES[index]));
             }
             count=PHOTO_MODES[index];
+            status="";
             drawControls();
         }
     }
@@ -555,7 +619,7 @@ public final class PortableActivity extends BackActivity implements TextureView.
     }
     private void drawControls(){
         updateBack();
-        for(View v:new View[]{history,probe,lensKey,evKey,speedKey,format,extra,stillKey,videoKey})v.setEnabled(idle());
+        for(View v:new View[]{history,probe,lensKey,evKey,speedKey,format,budget,sceneKey,extra,stillKey,videoKey})v.setEnabled(idle());
         mode.setEnabled(idle()||state==RECORDING);
         stillKey.setTextColor(video?SOFT:AMBER);videoKey.setTextColor(video?AMBER:SOFT);
         stillKey.setAlpha(photo==null?.35f:1f);videoKey.setAlpha(movie==null?.35f:1f);
@@ -568,6 +632,9 @@ public final class PortableActivity extends BackActivity implements TextureView.
         extra.setContentDescription(!video&&photo.raw()?countName()+" · 横滑切换拍摄模式":extra.getText());
         extra.setTextColor((video?curve!=null||movie.hlg:count<0)?AMBER:WHITE);
         format.setText((video?movie.label():photo.label())+"  ﹀");
+        showBudget();
+        ui.removeCallbacks(motionTick);
+        motionTick.run();
         help.setText(video?(curve!=null?logSource.label()+" → Log 8 位 · SDR 取景":
             movie.hlg?"HDR HLG10 · BT.2020 · SDR 取景 · 无声 MP4":"点 SDR 选 Log 或 HDR  ·  无声 MP4"):
             count==HDR3?"请持稳 · 0 / −1 / +1 EV · 保留原片与合成 DNG":
@@ -580,6 +647,80 @@ public final class PortableActivity extends BackActivity implements TextureView.
         shutter.setContentDescription(state==RECORDING||state==CAPTURING?"停止":video?"开始录像":"拍照");
         shutter.setEnabled(state==READY||state==RECORDING||state==CAPTURING||state==ERROR);
         shutter.invalidate();
+    }
+    private final Runnable motionTick = new Runnable() {
+        @Override public void run() {
+            if (!active || state != CAPTURING || camera == null || video || count >= HDR3) {
+                ring.update(null, 0, 0);
+                return;
+            }
+            PortableShot shot = camera.activeShot();
+            if (shot != null) ring.update(shot.motion, shot.saved, -count);
+            ui.postDelayed(this, 125);
+        }
+    };
+
+    private final Runnable checkSpace = new Runnable() {
+        @Override public void run() {
+            if (!active) return;
+            if (state == CAPTURING || state == RECORDING || state == SAVING) {
+                ui.postDelayed(this, 2000);
+                return;
+            }
+            storage.execute(() -> {
+                long available;
+                try { available = Take.root(getApplicationContext()).getUsableSpace(); }
+                catch (java.io.IOException | RuntimeException e) { available = -1; }
+                long value = available;
+                ui.post(() -> {
+                    if (!active) return;
+                    freeBytes = value;
+                    showBudget();
+                    ui.removeCallbacks(this);
+                    ui.postDelayed(this, 4000);
+                });
+            });
+        }
+    };
+
+    private void showBudget() {
+        if (!video && (photo == null || !photo.raw())) {
+            budget.setVisibility(View.GONE);
+            return;
+        }
+        budget.setVisibility(View.VISIBLE);
+        long required;
+        String estimate;
+        if (video) {
+            long perMinute = (long)movie.bitrate * 60 / 8;
+            required = CaptureBudget.RESERVE + perMinute;
+            estimate = "目标 " + CaptureBudget.bytes(perMinute) + "/分 · 无声";
+        } else {
+            long pixels = DeviceCatalog.pixels(photo.size);
+            int frames = Math.abs(count);
+            long bytes = CaptureBudget.rawFrame(pixels) * Math.max(1, frames);
+            String engine = "";
+            if (count < HDR3) {
+                int w = photo.size.getWidth(), h = photo.size.getHeight();
+                bytes = PortableShift.bytes(w, h, frames);
+                engine = PortableNativeShift.supports(w, h, frames) ? "C++ · " : "Java · ";
+            } else if (count == HDR3) {
+                bytes = CaptureBudget.hdr(pixels);
+            }
+            required = CaptureBudget.RESERVE + bytes;
+            int stops = count == -48 ? bracketStops : count == HDR3 ? 1 : 0;
+            String key = CaptureBudget.timingKey(lens.key, photo.key(), count, stops, speedMode);
+            long previous = prefs.getLong(key, 0);
+            long exposure = camera == null ? 0 : camera.meteredNs();
+            long interval = photo.rate.stallNs < 0 ? 0 : photo.rate.interval();
+            String time = CaptureBudget.duration(frames, previous, interval, exposure, stops);
+            estimate = engine + time + " · " + (count == 0 ? "每张约 " + CaptureBudget.bytes(bytes)
+                    : "预留 " + CaptureBudget.bytes(required));
+        }
+        boolean shortfall = freeBytes >= 0 && freeBytes < required;
+        budget.setTextColor(shortfall ? 0xffff9987 : SOFT);
+        String line = estimate + " · " + CaptureBudget.space(required, freeBytes);
+        budget.setText(line);
     }
     private final FusionService.Listener fusionListener = (id, result) -> {
         if (!active || state != READY) return;
@@ -616,6 +757,12 @@ public final class PortableActivity extends BackActivity implements TextureView.
     private void changed(PortableCamera sender,int next,String msg,Output raw,PortableVideo.Option clip,Size size){
         ui.post(()->{
             if(!active||sender!=camera)return;
+            // A committed frame changes the counter, not the controls, budget or preview transform.
+            if(state==CAPTURING&&next==CAPTURING&&raw==photo&&Objects.equals(size,preview)){
+                status=msg;
+                showStatus();
+                return;
+            }
             if(video)movie=clip;else{
                 photo=raw;
                 if(!photo.raw()||count==HDR3&&!lens.canHdr(photo)
@@ -666,20 +813,28 @@ public final class PortableActivity extends BackActivity implements TextureView.
         if(tray!=null)tray.close();
         if(camera!=null){camera.close();camera=null;}
         ui.removeCallbacks(tick);
+        ui.removeCallbacks(motionTick);
+        if(ring!=null)ring.update(null,0,0);
         if(marker!=null)marker.hide();
     }
     @Override protected void onResume(){
         super.onResume();if(catalog==null||isFinishing())return;
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){restart();return;}
         active=true;orientation.enable();guides.setRunning(true);
+        checkSpace.run();
         FusionService.listen(fusionListener);
         state=OPENING;status="正在打开镜头…";drawControls();open();
     }
     @Override protected void onPause(){
+        ui.removeCallbacks(checkSpace);
         FusionService.detach(fusionListener);
         active=false;if(orientation!=null)orientation.disable();
         if(guides!=null)guides.setRunning(false);
         close();super.onPause();
+    }
+    @Override protected void onDestroy(){
+        storage.shutdown();
+        super.onDestroy();
     }
     @Override boolean consumeBack(){
         if(tray!=null&&tray.open()){tray.close();return true;}

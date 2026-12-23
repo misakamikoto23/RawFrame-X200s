@@ -94,6 +94,11 @@
       "maximum": 3,
       "description": "Bayer CFA pattern enum (0=RGGB, 1=GRBG, 2=GBRG, 3=BGGR)."
     },
+    "nonBayerArrangement": {
+      "type": "integer",
+      "not": { "minimum": 0, "maximum": 3 },
+      "description": "Android sensor arrangement outside the four supported Bayer patterns. Diagnostic only; never a fusion input."
+    },
     "whiteLevel": { "type": ["integer", "null"], "minimum": 1 },
     "blackLevel": {
       "type": "array",
@@ -102,6 +107,14 @@
       "maxItems": 4
     },
     "burstDepth": { "type": "integer", "minimum": 1 },
+    "burstSpeed": {
+      "type": "string", "enum": ["auto", "fast", "serial"],
+      "description": "Requested RAW capture policy, not the actual in-flight queue depth or measured frame rate."
+    },
+    "captureElapsedMs": {
+      "type": "integer", "minimum": 1,
+      "description": "Monotonic time from creating a fixed-size RAW group through the last committed frame. Excludes focus preparation and background fusion."
+    },
     "rawMinFrameNs": { "type": "integer", "minimum": 0 },
     "rawStallNs": { "type": "integer", "minimum": 0 },
     "burstFallback": { "type": "string" },
@@ -131,6 +144,14 @@
     },
     "fusionIssue": { "type": "string" },
     "fusionAttempt": { "type": "integer", "minimum": 0 },
+    "fusionQueueMs": {
+      "type": "integer", "minimum": 0,
+      "description": "Time from submission to the latest attempt, not time spent waiting for a manual retry."
+    },
+    "fusionElapsedMs": {
+      "type": "integer", "minimum": 0,
+      "description": "Elapsed processing time of the most recent completed, paused or failed attempt, excluding queue time."
+    },
     "legacyDngCalibration": {
       "type": "boolean",
       "description": "Legacy replay approximates color from paired DNG tags instead of the original Camera2 transform."

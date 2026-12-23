@@ -55,12 +55,17 @@ public final class FusionService extends Service {
 
     static final class Work {
         final String id;
+        final long captureEndedMs;
+        final long submittedMs = SystemClock.elapsedRealtime();
         volatile String status = "等待融合";
         volatile String interruption;
         private long checked;
         private FusionService owner;
 
-        Work(String id) { this.id = id; }
+        Work(String id, long captureEndedMs) {
+            this.id = id;
+            this.captureEndedMs = captureEndedMs;
+        }
 
         boolean cancelled() { return interruption != null; }
 
@@ -81,9 +86,13 @@ public final class FusionService extends Service {
     }
 
     /** Reserve the cleanup lease before handing the group off from the capture writer. */
-    static synchronized String submit(Context context, String id) {
+    static String submit(Context context, String id) {
+        return submit(context, id, 0);
+    }
+
+    static synchronized String submit(Context context, String id, long captureEndedMs) {
         if (jobs.containsKey(id)) return "该组正在排队或融合";
-        Work work = new Work(id);
+        Work work = new Work(id, captureEndedMs);
         if (!RawHistory.beginWrite()) return "清理正在进行，请稍后从历史重试";
         jobs.put(id, work);
         try {

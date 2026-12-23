@@ -19,6 +19,7 @@ public final class MainActivity extends BackActivity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private LiveView view;
     private FrameLayout monitor;
+    private StabilityRing ring;
     private LogMonitor logView;
     private TextView wbKey;
     private View cardBox;
@@ -180,6 +181,8 @@ public final class MainActivity extends BackActivity {
         };
         cardBox.setVisibility(View.GONE);
         monitor.addView(cardBox,place(M,M,Gravity.CENTER,0));
+        ring=new StabilityRing(this);
+        monitor.addView(ring,place(M,M,Gravity.CENTER,0));
         loadMatrix();
         for(int i=0;i<2;i++){
             View fade=new View(this);
@@ -187,8 +190,10 @@ public final class MainActivity extends BackActivity {
                 GradientDrawable.Orientation.BOTTOM_TOP,new int[]{0x85000000,0x00000000}));
             monitor.addView(fade,place(M,dp(76),i==0?Gravity.TOP:Gravity.BOTTOM,0));
         }
-        timer=text("00:00:00",14,WHITE,true);timer.setLetterSpacing(.05f);timer.setBackground(fill(0x96000000,8));
-        monitor.addView(timer,place(dp(98),dp(29),Gravity.TOP|Gravity.CENTER_HORIZONTAL,13));
+        timer=text("00:00:00",14,WHITE,true);timer.setLetterSpacing(.05f);timer.setBackground(fill(0xb6111115,14));
+        timer.setPadding(dp(10),0,dp(10),0);
+        timer.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        monitor.addView(timer,place(W,dp(29),Gravity.TOP|Gravity.CENTER_HORIZONTAL,13));
         LinearLayout metrics=row(false);metrics.setPadding(dp(8),0,dp(8),0);
         monitor.addView(metrics,place(M,dp(47),Gravity.BOTTOM,0));
         ev=text("ISO —    1/—",10,WHITE,true);ev.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
@@ -779,7 +784,18 @@ public final class MainActivity extends BackActivity {
             shutter.state(rec,go);
             library.setEnabled(!rec&&!busy);library.setAlpha(rec||busy?.38f:1);
             ((View)speed.getParent()).setEnabled(!rec&&!busy);speed.setText(String.valueOf(photo()?shiftCount:rate));
-            String time=photo()?(burst==null?(hdrPhoto()?"±"+bracketStops+" EV":shiftCount+" RAW"):burst.count+" / "+burst.target):clock(rec?Math.max(0,now-e.started)/1000:0);
+            boolean stacking=photo()&&burst!=null&&burst.capturing;
+            if(stacking)ring.update(burst.motion,burst.saved,burst.target);
+            else ring.update(null,0,0);
+            String time=clock(rec?Math.max(0,now-e.started)/1000:0);
+            if(photo()){
+                long required=Take.RESERVE+ShiftShot.space(shiftCount);
+                long base=den>0?ShiftTiming.time(den):e==null?0:e.exposure;
+                String estimate=ShiftTiming.estimateSec(shiftCount,base,bracketStops)+" s";
+                time=burst!=null?burst.count+" / "+burst.target:
+                    e!=null&&e.free>0&&e.free<required?"空间不足 · 至少 "+ShiftShot.minimum(shiftCount):
+                    "采集约 "+estimate+"  ·  预留 "+ShiftShot.minimum(shiftCount);
+            }
             if(!time.contentEquals(timer.getText()))timer.setText(time);
             if(timer.isSelected()!=rec){
                 timer.setSelected(rec);timer.setBackground(fill(rec?0xffd72c39:0x96000000,8));
@@ -946,7 +962,7 @@ public final class MainActivity extends BackActivity {
         for(int i=0;i<names.length;i++){
             int n=ShiftBracket.MODES[i];
             if(n==shiftCount)selected=i;
-            names[i]=n+" 张   ·   "+(n==ShiftBracket.HDR?"HDR 超分  ·  选 ±1 / 2 / 3 EV":"手持超分")+
+            names[i]=n+" 张   ·   "+(n==ShiftBracket.HDR?"大光比静物 · HDR ±1 / 2 / 3 EV":n==16?"手持细节":"手持超分")+
                 "\n原片与合成 DNG 约 "+(24*n+288)+" MiB";
         }
         new AlertDialog.Builder(this).setTitle("摇摇乐  ·  选择拍摄张数")

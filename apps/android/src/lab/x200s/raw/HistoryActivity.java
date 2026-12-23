@@ -340,6 +340,10 @@ public final class HistoryActivity extends BackActivity {
             JSONObject report=FusionJob.readReport(record.file);
             stats=captureStats(record,report);
             if(group.matches(PHOTOS)){
+                if(report.has("fusionElapsedMs")){
+                    stats+=String.format(Locale.CHINA,"\n本次排队 %.1f 秒 · 后台处理 %.1f 秒",
+                            report.optLong("fusionQueueMs")/1000.0,report.optLong("fusionElapsedMs")/1000.0);
+                }
                 label=FusionJob.stateLabel(report);
                 action=FusionJob.retryAction(record.file.getParent(),report);
                 if(group.count(MediaNames.JPEG)>0){
@@ -437,10 +441,16 @@ public final class HistoryActivity extends BackActivity {
                     if(j.optInt("lensMovingFrames")>0)data.add("镜头移动 "+j.optInt("lensMovingFrames")+" 张");
                 }
                 if(!movie&&j.optInt("saved")>0)data.add("实拍 "+j.optInt("saved")+" 张");
+                if(!movie&&j.optLong("captureElapsedMs")>0)
+                    data.add("原片采集 "+CaptureBudget.seconds(j.optLong("captureElapsedMs")/1000.0));
                 if(!movie&&j.optDouble("captureFps",0)>0){
                     data.add(String.format(Locale.US,"实测 %.1f fps · 平均 %.1f ms · 最长 %.1f ms",
                         j.optDouble("captureFps"),j.optDouble("meanIntervalMs"),j.optDouble("maxIntervalMs")));
-                    data.add(j.optInt("burstDepth",1)>1?"队列 "+j.optInt("burstDepth"):"兼容单发");
+                    String speed=j.optString("burstSpeed");
+                    String label="fast".equals(speed)?"高速 · ":"serial".equals(speed)?"兼容 · ":
+                            "auto".equals(speed)?"自动 · ":"";
+                    if(j.has("burstDepth"))
+                        data.add(label+(j.optInt("burstDepth")>1?"队列 "+j.optInt("burstDepth"):"单发"));
                 }
                 String issue=j.optString("issue","");
                 return String.join(" · ",data)+(issue.isEmpty()?"":"\n"+issue);

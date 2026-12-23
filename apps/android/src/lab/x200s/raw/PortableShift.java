@@ -27,7 +27,7 @@ final class PortableShift {
         // Each original and its unpacked plane, the 2x RGB16 result, DNG/EXIF
         // overhead and a preview allowance. The caller adds its free-space floor.
         if(!fits(w,h,n,true))throw new IllegalArgumentException("超分尺寸或帧数无效");
-        return (4L*n+24)*w*h+n*(4L<<20)+ShiftDng.HEADER+8L*w*h;
+        return CaptureBudget.shift((long)w*h,n);
     }
     PortableShift(PortableHdr io,int stops)throws IOException{
         this.io=io;

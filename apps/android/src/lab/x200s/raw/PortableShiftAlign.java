@@ -492,6 +492,13 @@ final class PortableShiftAlign {
             valid[i]=true;used++;
         }
     }
+    static final class Rejected extends IOException {
+        final String advice;
+        Rejected(String detail, String advice) {
+            super(detail);
+            this.advice = advice;
+        }
+    }
     void verify()throws IOException{
         boolean hdr=frames.length==ShiftBracket.HDR;
         int[] lanes=new int[3];
@@ -506,10 +513,13 @@ final class PortableShiftAlign {
                 for(String r:reason)if(code[k].equals(r))n++;
                 if(n>0)message.append(" · ").append(label[k]).append(" ").append(n);
             }
-            throw new IOException(message+"。至少需 "+Math.max(4,frames.length/4)+" 张可靠帧");
+            throw new Rejected(message+"。至少需 "+Math.max(4,frames.length/4)+" 张可靠帧",
+                    "仅 "+used+"/"+frames.length+" 张可靠，未合成。请对准有纹理的静物，稳住手机再拍");
         }
-        if(hdr&&(lanes[0]<2||lanes[1]<2||lanes[2]<2))throw new IOException("HDR 超分缺少可靠的包围曝光帧");
+        if(hdr&&(lanes[0]<2||lanes[1]<2||lanes[2]<2))
+            throw new Rejected("HDR 超分缺少可靠的包围曝光帧","包围曝光的可靠帧不足，请减小 EV 范围或换到明亮处");
         coverage=Math.min(spread(dx),spread(dy));
-        if(coverage<.16f)throw new IOException("亚像素位移不足，请手持相机轻微自然移动");
+        if(coverage<.16f)throw new Rejected("亚像素位移不足，请手持相机轻微自然移动",
+                "画面几乎没有位移，改用自然手持，不必刻意摇晃");
     }
 }

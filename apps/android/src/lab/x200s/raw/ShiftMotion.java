@@ -31,10 +31,12 @@ final class ShiftMotion implements SensorEventListener {
     private final Set<String> warnings=new LinkedHashSet<>();
     private final List<Frame> frames=new ArrayList<>(MAX_FRAMES);
     private final List<Gyro> gyro=new ArrayList<>();
+    private final HandheldMotion stability=new HandheldMotion();
     private volatile int sampleCount,frameCount,gyroCount;
     private SensorManager manager;
     private Sensor sensor;
-    private boolean started,registered,requestAvailable,requestUsed,restored;
+    private boolean started,requestAvailable,requestUsed,restored;
+    private volatile boolean registered;
     private volatile boolean stopped;
     private boolean physicalKey;
     private int invalidGyro,invalidOis,nonIncreasingGyro,readErrors;
@@ -76,6 +78,9 @@ final class ShiftMotion implements SensorEventListener {
     int oisSamples(){return sampleCount;}
     int oisFrames(){return frameCount;}
     int gyroSamples(){return gyroCount;}
+    HandheldMotion.Hint hint(long nowNs){
+        return registered?stability.at(nowNs):HandheldMotion.Hint.UNAVAILABLE;
+    }
     boolean oisRequested(){return owner!=null;}
     private void warning(String where,Exception ex){warnings.add(where+" / "+ex.getClass().getSimpleName());}
 
@@ -138,7 +143,9 @@ final class ShiftMotion implements SensorEventListener {
         if(!gyro.isEmpty()&&e.timestamp<=gyro.get(gyro.size()-1).ns)nonIncreasingGyro++;
         boolean bias=sensor.getType()==Sensor.TYPE_GYROSCOPE_UNCALIBRATED&&v.length>=6&&
                 Float.isFinite(v[3])&&Float.isFinite(v[4])&&Float.isFinite(v[5]);
-        gyro.add(new Gyro(e,bias));gyroCount=gyro.size();
+        Gyro sample=new Gyro(e,bias);
+        gyro.add(sample);gyroCount=gyro.size();
+        stability.add(sample.ns,sample.x-sample.bx,sample.y-sample.by,sample.z-sample.bz);
     }
 
     private <T> T get(CaptureResult result,CaptureResult.Key<T> key){

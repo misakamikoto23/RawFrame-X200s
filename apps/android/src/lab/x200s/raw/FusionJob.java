@@ -2,6 +2,7 @@ package lab.x200s.raw;
 
 import android.content.Context;
 import android.net.Uri;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -44,6 +45,7 @@ final class FusionJob {
                 return false;
             return (saved == ShiftBracket.HDR) == j.optBoolean("hdrRequested");
         }
+        if (j.has("nonBayerArrangement")) return false;
         String format = j.optString("format");
         if (!"RAW_SENSOR".equals(format) && !"RAW10".equals(format) && !"RAW12".equals(format)) return false;
         String mode = j.optString("mode");
@@ -82,7 +84,7 @@ final class FusionJob {
             int baseline = j.getInt("saved") == ShiftBracket.HDR ? j.getInt("bracketStops") + 2 : 3;
             if (!HistoryDng.matchesLinear(output, scale * j.getInt(portable ? "width" : "rawWidth"),
                     scale * j.getInt(portable ? "height" : "rawHeight"),
-                    j.getInt(portable ? "exifOrientation" : "orientationExif"), baseline))
+                    j.getInt(portable ? "exifOrientation" : "orientationExif"), baseline, j.getInt("saved")))
                 throw new IOException("同名的合成 DNG 与清单不符，未覆盖");
             return "补存 JPEG";
         }
@@ -179,7 +181,7 @@ final class FusionJob {
 
     void publish(byte[] nv21, int w, int h) throws Exception {
         check();
-        Uri uri = FusionGallery.find(this);
+        Uri uri = FusionGallery.find(this, w, h);
         if (uri == null) uri = FusionGallery.publish(this, nv21, w, h);
         report.put("galleryUri", uri.toString()).put("jpegWidth", w).put("jpegHeight", h);
     }
@@ -187,16 +189,16 @@ final class FusionJob {
     private String resumeOutput(File linear) throws Exception {
         int scale = target == 3 ? 1 : 2;
         int w = width * scale, h = height * scale;
-        if (!HistoryDng.matchesLinear(linear.toPath(), w, h, orientation, stops + 2))
+        if (!HistoryDng.matchesLinear(linear.toPath(), w, h, orientation, stops + 2, target))
             throw new IOException("同名文件与合成 DNG 参数不符，未覆盖");
         report.put("linearDng", linear.getName()).put("linearDngBytes", linear.length())
                 .put("outputWidth", w).put("outputHeight", h);
         checkpointDng();
-        Uri existing = FusionGallery.find(this);
+        int step = scale == 1 ? PortableHdrMerge.Preview.sampleStep(w, h) : 1;
+        int jpegWidth = (w / step) & ~1, jpegHeight = (h / step) & ~1;
+        Uri existing = FusionGallery.find(this, jpegWidth, jpegHeight);
         if (existing != null) {
-            int step = scale == 1 ? PortableHdrMerge.Preview.sampleStep(w, h) : 1;
-            report.put("galleryUri", existing.toString()).put("jpegWidth", (w / step) & ~1)
-                    .put("jpegHeight", (h / step) & ~1);
+            report.put("galleryUri", existing.toString()).put("jpegWidth", jpegWidth).put("jpegHeight", jpegHeight);
             return "已核对现有成片";
         }
         progress("从合成 DNG 补存 JPEG");
@@ -231,8 +233,11 @@ final class FusionJob {
     String run() throws Exception {
         if (published(report)) return "该组已完成，不重复发布";
         File linear = new File(dir, id + "_Linear.dng");
+        long started = SystemClock.elapsedRealtime();
         try {
             report.put("fusionAttempt", report.optInt("fusionAttempt") + 1);
+            report.put("fusionQueueMs", started - work.submittedMs);
+            report.remove("fusionElapsedMs");
             checkpoint("running", "");
             check();
             String result;
@@ -250,13 +255,18 @@ final class FusionJob {
                     }
                 } else {
                     ShiftFusion.run(this);
-                    result = "已保存合成 DNG 与相册 JPEG";
+                    int accepted = report.optInt("registeredIncludingRef");
+                    if (accepted == 1) result = "仅参考帧，未获得多帧细节 · 原片已保留";
+                    else if (target == ShiftBracket.HDR && !report.optBoolean("threeExposuresRegistered"))
+                        result = "三档配准不全 · 已保存可用结果，点「成片」查看";
+                    else result = accepted + "/" + target + " 张通过配准 · 已保存合成 DNG 与相册 JPEG";
                 }
             }
             if (portable && report.optBoolean("legacyDngCalibration") && !report.optString("issue").isEmpty())
                 report.put("legacyIssue", report.remove("issue"));
             report.remove("shiftPreviewError");
             report.remove("hdrPreviewError");
+            recordDuration(started);
             checkpoint("published", "");
             FusionGallery.forget(this);
             return result;
@@ -266,10 +276,20 @@ final class FusionJob {
             boolean saved = report.has("linearDng") && Files.isRegularFile(linear.toPath(), NOFOLLOW_LINKS);
             if (saved && portable) report.put(target == 3 ? "hdrPreviewError" : "shiftPreviewError", message);
             String state = saved ? "dng_saved" : paused ? "paused" : "failed";
+            recordDuration(started);
             checkpoint(state, message);
-            return (saved ? "DNG 已保留 · " : "原片已保留 · ") + message;
+            String advice = failure instanceof PortableShiftAlign.Rejected
+                    ? ((PortableShiftAlign.Rejected) failure).advice : message;
+            return (saved ? "DNG 已保留 · " : "原片已保留 · ") + advice;
         } finally {
             if (!portable) ShiftShot.updateSummary(app, dir, report);
         }
+    }
+
+    private void recordDuration(long started) throws Exception {
+        long now = SystemClock.elapsedRealtime();
+        report.put("fusionElapsedMs", now - started);
+        if (!portable && work.captureEndedMs > 0)
+            report.put("elapsedAfterCaptureMs", now - work.captureEndedMs);
     }
 }

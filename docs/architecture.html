@@ -214,7 +214,7 @@
             <p>应用模块声明 minSdk 30、compileSdk / targetSdk 37。<code>AdaptivePane</code> 按当前窗口切换上下或左右布局；<code>FinderRotation</code> 监听显示变化，<code>BackActivity</code> 仅在有本地操作时注册 API 33+ 返回回调，API 30–32 继续使用旧入口。这些逻辑都在平台适配层。</p>
             <p><code>DeviceCatalog</code> 保留可拍摄列表并另存探测结果，<code>CapabilityActivity</code> 和 <code>CapabilityReport</code> 共用准入判定。导出在工作线程写入 MediaStore Downloads，写完才清除 IS_PENDING；失败删除本次待发布项。文件不参与历史素材清理，字段边界见<a href="schemas.html#panel-cap">能力报告</a>。</p>
             <p><code>ControlTray</code> 复用参数区，避免展开时重建相机会话或挤压预览。<code>FinderHud</code> 在显示表面上用 PixelCopy 异步读取 160×120 样本，单个在途请求，完成后至少间隔 180 ms，计算 64 档亮度分布和高光蒙版。关闭两个曝光辅助或退至后台时停止采样；不新建 Camera2 流，不向编码器或 Bayer 算法回写显示结果。</p>
-            <pre><code>sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" "ndk;28.2.13676358" "cmake;3.22.1"
+            <pre class="code-block" role="region" aria-label="安装 Android SDK 组件和构建调试包的命令" tabindex="0"><code>sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" "ndk;28.2.13676358" "cmake;3.22.1"
 ./gradlew assembleDebug lint
 # 可选：无 JNI 的 Java 回退路径
 ./gradlew -PportableOnly=true assembleDebug</code></pre>
@@ -236,9 +236,22 @@
               <li><strong>调度：</strong><code>FusionService</code> 以组 ID 去重，单个执行器串行处理通用 HDR3、16/32/64 张超分和 48 张 HDR 超分，以及专用超分。组内仍按条带并行。用独立写入租约阻止清理操作，不阻止下一组采集。API 35 起用 mediaProcessing，API 30–34 用 dataSync；通知授权不作为启动条件。</li>
               <li><strong>输入：</strong>只接受本应用目录与匹配的组号，通用组还须有 <code>.rawframe</code> 标记。<code>BayerDng</code> 只映射已校验的未压缩小端 16 位 CFA 连续条带；RAW10/12 回退文件先按行解包到临时平面。旧组仅在元数据、时间表与实际原片可配对时重放。不会将 RGB、预览图或 ProRAW 当作 Bayer。</li>
               <li><strong>保护：</strong>在组开始与条带、配准等检查点检查严重温控、系统内存与剩余空间。任务开始需留出输出大小及 256 MiB；处理时低于 128 MiB 中止。受限启动、服务限时、资源不足或进程死亡均不自动清除原片或无限重试。组内工作线程退出后才能释放映射。</li>
-              <li><strong>提交与恢复：</strong><code>ShiftDng</code> 检查所有行、长度并同步后原子发布。重试时已有成片必须通过尺寸、方向与 BaselineExposure 校验，之后只补 JPEG。相册使用限定所有者、目录、类型和组名的 MediaStore 查询及待发布行；系统发布与清单更新间中断，可核对现有照片，不按清单提供的任意 URI 修改相册。</li>
+              <li><strong>提交与恢复：</strong><code>ShiftDng</code> 检查所有行、长度并同步后原子发布。重试时已有成片必须通过模式、尺寸、方向与 BaselineExposure 校验，之后只补 JPEG。相册使用限定所有者、目录、类型和组名的 MediaStore 查询及待发布行；系统发布与清单更新间中断，可核对现有照片，不按清单提供的任意 URI 修改相册。若刚插入待发布项即中断，尚无私有 URI，重试仅清理同一所有者、目录、类型、组名、拍摄时间下仍待发布的空项。已有内容或无法核对则中止。</li>
             </ol>
             <p>服务位于 Android 层。通用主路径仍通过 JNI 使用 C++ 网格，缺库时保留 Java 回退；三张 HDR 使用 Java。此变更没有把 JNI 切换到 C ABI，后者属于 T2.1。</p>
+          </section>
+
+          <section class="section" id="capture-guide">
+            <div class="section-head">
+              <h2>拍前估算与角速度反馈</h2>
+              <p>提示只帮助构图与安排容量，不直接参与融合，也不能替代存储层重新检查。</p>
+            </div>
+            <ul class="list-compact">
+              <li><strong>预算：</strong><code>CaptureBudget</code> 复用通用超分的原片、临时平面、RGB16、预览及固定余量口径；RAW 单张按每像素 2 字节及单帧开销，通用路径加 256 MiB 余量。存储余量在后台线程读取。专用链仍按 <code>ShiftShot.minimum</code> 与 2 GiB 保护线计算。</li>
+              <li><strong>耗时：</strong>通用 RAW 首次按 Camera2 最短帧间隔、停顿与测光估算，包围曝光分档累计。缺失数据不按零延迟处理。后续优先显示同镜头、格式与尺寸、模式、包围档和速度设置的上一次完整原片采集耗时，与历史页和清单的 <code>captureElapsedMs</code> 同源，取自本地单调时钟；中途停止不写入该值。专用链用 <code>ShiftTiming</code> 估计。均不把后台合成时间算进快门占用。</li>
+              <li><strong>手持提示：</strong><code>HandheldMotion</code> 在原有陀螺仪回调中平滑三轴角速度平方和；有未校准传感器的偏置估计时先扣除。至少 4 个样本和 150 ms 后给出判断。约 0.10 rad/s 进入晃动提示，回落至 0.07 rad/s 以下退出；低于 0.005 rad/s 且已积累 500 ms 提示接近静止，0.009 rad/s 退出。断采 400 ms 后不再显示上一次判断。这些是待真机校准的 UI 启发值，不决定快门或拒帧。</li>
+              <li><strong>显示：</strong>通用界面按约 125 ms 刷新，同一组内的逐帧进度只更新状态文字，不重算预算或预览变换；专用界面复用原状态刷新。环弧按已保存帧数推进。采集结束或页面暂停即停止取景提示，不新增 Camera2 输出流或另一份传感器日志。</li>
+            </ul>
           </section>
 
           <section class="section" id="core-abi">

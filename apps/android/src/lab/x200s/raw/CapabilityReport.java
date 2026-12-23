@@ -129,6 +129,7 @@ final class CapabilityReport {
         JSONObject report = new JSONObject()
                 .put("schemaVersion", "1.0.0").put("generatedAt", Instant.now().toString())
                 .put("platform", "android").put("appVersion", version)
+                .put("coreVersion", FusionJob.CORE_VERSION)
                 .put("evidenceLevel", "declared-only").put("device", device);
         JSONArray lenses = new JSONArray();
         JSONArray unavailable = new JSONArray();

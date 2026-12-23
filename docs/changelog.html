@@ -47,11 +47,20 @@
             </div>
             <div class="timeline">
               <article class="timeline-item">
+                <div class="timeline-date">2026-12-23<span>T1.5 · 拍摄引导</span></div>
+                <div>
+                  <h3>场景预设与手持提示，区分理论时长、实际采集与后台处理</h3>
+                  <p>通用模式新增<a href="product-ux.html#scene-guides">四个场景入口</a>、空间与时间预算；两条超分路径复用现有陀螺仪数据。环弧只代表已保存帧数，颜色配文字提示转动情况。保留诊断明细并在配准不足时给出重拍建议。历史详情分开显示原片采集、排队与处理用时，区分请求速度与实际队列深度。连续保存时不重复计算预算和取景变换。恢复相册记录时复核 JPEG 尺寸、格式与方向。</p>
+                  <p><strong>合成与模拟器：</strong>主机测试覆盖预算溢出、配置隔离、运动阈值回差和传感器断采。API 30/37 模拟器验证四项场景切换、原片采集、预算回填和提示环。已知模拟图案无法提供足够配准，未用它验证真实手持效果。<a href="roadmap.html#gates-summary">首次用户 30 秒验收与 OEM 复测</a>待完成。</p>
+                </div>
+              </article>
+              <article class="timeline-item">
                 <div class="timeline-date">2026-12-23<span>T1.4 · 部分验收</span></div>
                 <div>
                   <h3>三端 Linear DNG 对照与逐镜头待测清单</h3>
-                  <p>新增生产写入器色卡、可选 TIFF 验收脚本与<a href="adr/index.html#adr-0007">ADR-0007</a>。Lightroom Classic 15.3、RawTherapee 5.10、rawpy 0.28.0 均读出 12 份合成输入；EXIF 方向、色块和灰阶通过，但同场景基准曝光响应不同，见<a href="../research/experiments/EXP-20261223-linear-dng.html">完整结果及重现命令</a>。严格文档校验覆盖新实验目录。</p>
-                  <p>本轮仅连接模拟器。<a href="compatibility.html#oem-qa">多品牌镜头矩阵</a>未新增实拍通过项；未放行 Phase 2。</p>
+                  <p>新增生产写入器色卡、可选 TIFF 验收脚本与<a href="adr/index.html#adr-0007">ADR-0007</a>。Lightroom Classic 15.3、RawTherapee 5.10、rawpy 0.28.0 均读出 12 份合成输入；EXIF 方向、色块和灰阶通过，但同场景基准曝光响应不同，见<a href="../research/experiments/EXP-20261223-linear-dng.html">完整结果及重现命令</a>。严格文档校验覆盖新实验目录。设备报告补记工程绑定的 Core 版本；通用原片清单分开记录非标准阵列与四种 Bayer CFA。</p>
+                  <p>实验方法、结果与复现命令可从全站搜索直达。窄屏上，长命令和校验和只在代码块内滚动。本轮仅连接模拟器。<a href="compatibility.html#oem-qa">多品牌镜头矩阵</a>未新增实拍通过项；未放行 Phase 2。</p>
+                  <p><strong>独立回归：</strong>3 份脱敏能力报告和 51 份新旧通用清单通过 Schema 校验。四个新拍摄组共 71 行 CSV 与 71 份模拟器 Bayer 原片逐帧核对，rawpy 和 tifffile 的 183,432,192 个采样值相同。中途停止的 6 张原片仍可读，未提交融合，也未改写上次完整采集耗时。</p>
                 </div>
               </article>
               <article class="timeline-item">
@@ -60,7 +69,8 @@
                   <h3>采集提交原片，融合串行处理，历史页按检查点恢复</h3>
                   <p><a href="adr/index.html#adr-0006">ADR-0006</a>：原片与有序校准先落盘，单个前台服务接手通用与专用融合，保留条带并行。<a href="schemas.html#panel-capture">capture.json</a> 写入版本、输入与独立的融合状态。历史页提供显式重试与可选通知。</p>
                   <p><strong>模拟器：</strong>API 30 的 16 张连拍在后台配准时快门已启用；API 37 拒绝通知后，第一组仍在配准时成功启动下一组，两组各留 48 张 DNG。模拟相机静态图案仅 1/16 或 1/48 帧通过，按门槛拒绝合成。1.18.0 的旧组也通过 DNG/CSV 配对并得到相同拒帧结论。</p>
-                  <p><strong>合成输入，不是实拍：</strong>覆盖 HDR3、RAW10/12 紧排、16/48 张 C++ 路径、纯 Java 回退与两组串行；专用合成夹具在 API 30 上配准 15/16，生成 8192 × 6144 Linear DNG 与单份 JPEG。注入严重温控、低内存与受限空间验证暂停；强停后 48 份原片哈希不变，历史重跑成功。另在 DNG 提交后强停，补 JPEG 前后 DNG 哈希一致；已有 JPEG 时可核对而不发布第二份。新增主机 <code>FusionDngTest</code> 覆盖条带、截断、方向和曝光标度。</p>
+                  <p><strong>合成输入，不是实拍：</strong>覆盖 HDR3、RAW10/12 紧排、16/48 张 C++ 路径、纯 Java 回退与两组串行；专用合成夹具在 API 30 上配准 15/16，生成 8192 × 6144 Linear DNG 与单份 JPEG。注入严重温控、低内存与受限空间验证暂停；强停后 48 份原片哈希不变，历史重跑成功。另在 DNG 提交后强停，补 JPEG 前后 DNG 哈希一致；已有 JPEG 时可核对而不发布第二份。新增主机 <code>FusionDngTest</code> 覆盖条带、截断、方向、HDR3 与超分的模式区分、曝光标度和专用 Rec.709 补图曲线。</p>
+                  <p><strong>相册中断回归：</strong>在隔离调试构建中分别于插入 MediaStore 后、保存私有 URI 后强停。复现并修复前一种情况遗留空行的问题。API 30 与 37 模拟器共 4 组合成夹具恢复后各一份 JPEG，Linear DNG 哈希不变。拍摄时间不匹配时拒绝清理同名待发布项。</p>
                 </div>
               </article>
               <article class="timeline-item">

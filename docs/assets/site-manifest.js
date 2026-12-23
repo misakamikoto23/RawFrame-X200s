@@ -157,6 +157,8 @@ window.RAWFRAME_DOCS = {
     { page: "architecture.html", anchor: "android-build", title: "Android 构建、兼容包与签名恢复", keywords: "T0.3 Gradle AGP NDK gradlew APK 签名 RAWFRAME_KEYS_DIR portableOnly" },
     { page: "architecture.html", anchor: "fusion-queue", title: "Android 原片提交与后台融合队列", keywords: "FusionService fusionInputs fusionState 后台 服务 温控 T1.3" },
     { page: "product-ux.html", anchor: "fusion-retry", title: "后台融合与历史页重试", keywords: "补存 JPEG 通知 重新合成 原片 T1.3" },
+    { page: "product-ux.html", anchor: "scene-guides", title: "场景预设、预算与手持提示", keywords: "T1.5 灰片 HDR 空间 采集 耗时 微位移" },
+    { page: "architecture.html", anchor: "capture-guide", title: "拍前估算与角速度反馈", keywords: "T1.5 ShiftMotion HandheldMotion CaptureBudget 陀螺仪" },
     { page: "architecture.html", anchor: "core-abi", title: "Shared C++ Core C ABI (v1.0.0)", keywords: "rawframe_core.h rf_core_align_frame rf_core_merge_stripe" },
     { page: "schemas.html", anchor: "contracts", title: "四大 JSON Schema 契约速查", keywords: "capture.json frames.csv movie.json capability-report" },
     { page: "schemas.html", anchor: "panel-cap", title: "逐镜头能力体检与脱敏报告", keywords: "T1.1 设备检测 脱敏 JSON capability-report unavailableLenses Diagnostics" },
@@ -172,6 +174,9 @@ window.RAWFRAME_DOCS = {
     { page: "roadmap.html", anchor: "tracks", title: "双轨并行计划（工程基线 + 产品体验）", keywords: "Phase 0 1 2 3 Gradle CI UX iOS" },
     { page: "roadmap.html", anchor: "milestones", title: "详细分阶段任务清单与验收门控", keywords: "验收 出口条件 依赖 优先级" },
     { page: "research/index.html", anchor: "tab-papers", title: "学术论文、平台官方与竞品来源", keywords: "Google Handheld MFSR Apple Android" },
+    { page: "../research/experiments/EXP-20261223-linear-dng.html", anchor: "method", title: "Linear DNG 合成色卡与解码判据", keywords: "T1.4 三端 显影器 方法 方向 颜色" },
+    { page: "../research/experiments/EXP-20261223-linear-dng.html", anchor: "results", title: "三端显影结果与中灰亮度差异", keywords: "T1.4 Lightroom RawTherapee rawpy BaselineExposure 18% 灰阶 线性标度" },
+    { page: "../research/experiments/EXP-20261223-linear-dng.html", anchor: "reproduce", title: "复现 Linear DNG 互操作实验", keywords: "T1.4 check_shift_dng.py 色卡 命令 SHA-256" },
     { page: "research/index.html", anchor: "tab-archive", title: "冻结历史目录与 35 份旧版指南索引", keywords: "legacy-work legacy-outputs 1.2 1.18.0" },
     { page: "governance.html", anchor: "sync-matrix", title: "随改随更：代码变动与文档同步矩阵", keywords: "触发点 更新 维护 AGENTS" },
     { page: "governance.html", anchor: "templates", title: "可复制 HTML 页面骨架与校验命令", keywords: "check_docs.py 模板 ADR 实验" }

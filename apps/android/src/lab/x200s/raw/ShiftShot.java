@@ -196,6 +196,7 @@ final class ShiftShot {
         return "陀螺仪 "+motion.gyroSamples()+" 点  ·  "+clock+"\n"+ois;
     }
     String finish(String reason,int dropped)throws Exception{
+        long captureEnded=SystemClock.elapsedRealtime();
         sensors=motion.finish();
         if(problem.isEmpty())problem=reason;
         if(saved!=target&&problem.isEmpty())problem="连拍不完整";
@@ -223,7 +224,7 @@ final class ShiftShot {
                 .remove("shiftDng").remove("shiftPhoto").apply();
         }
         if(!problem.isEmpty())return "已存 "+saved+" 张原片 · "+problem;
-        return "已存 "+saved+" 张原片 · "+FusionService.submit(ctx,dir.getName());
+        return "已存 "+saved+" 张原片 · "+FusionService.submit(ctx,dir.getName(),captureEnded);
     }
 
     static synchronized void updateSummary(Context context,File dir,JSONObject report){

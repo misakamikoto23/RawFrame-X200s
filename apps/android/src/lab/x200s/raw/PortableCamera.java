@@ -53,6 +53,11 @@ final class PortableCamera {
     }
 
     private volatile PortableShot burst;
+    private volatile long meteredNs;
+    private long captureStarted;
+    private String budgetKey;
+    long meteredNs(){return meteredNs;}
+    PortableShot activeShot(){return burst;}
     private boolean shift,askOis;
     private Long fixedTime;
     private Integer fixedIso;
@@ -315,7 +320,11 @@ final class PortableCamera {
                 CaptureResult m=metadataFor(r);
                 if(afId==focusToken){
                     liveCrop=m==null?null:m.get(CaptureResult.SCALER_CROP_REGION);
-                    if(!video)metering=m;
+                    if(!video){
+                        metering=m;
+                        Long time=m==null?null:m.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+                        meteredNs=time==null?0:time;
+                    }
                     checkFocus(afId,m,r);
                 }
                 if(profile!=null&&(filming||preparing)){
@@ -416,6 +425,7 @@ final class PortableCamera {
         int previous=evSteps;
         evSteps=requestedEv;
         metering=null;
+        meteredNs=0;
         try{repeat();}
         catch(Exception e){
             evSteps=previous;
@@ -541,7 +551,7 @@ final class PortableCamera {
             if(!RawHistory.beginWrite()){send(READY,"请等待清理完成");return;}
             lease=true;rotation=degrees;actual="";
             try{
-                if(Take.root(app).getUsableSpace()<256L*1024*1024)throw new IOException("存储空间不足");
+                if(Take.root(app).getUsableSpace()<CaptureBudget.RESERVE)throw new IOException("存储空间不足");
                 if(hot())throw new IOException("设备温度过高，请先降温");
                 if(video){
                     refocusOnRecord=tapping;
@@ -558,13 +568,15 @@ final class PortableCamera {
                     if(shift){
                         if(!lens.canShift(output,goal))throw new IOException("所选 RAW 与超分档位不匹配");
                         long need=PortableShift.bytes(output.size.getWidth(),output.size.getHeight(),goal);
-                        if(Take.root(app).getUsableSpace()<need+(256L<<20))
-                            throw new IOException("超分空间不足 · 请预留 "+(256+(need>>20)+1)+" MiB");
+                        if(Take.root(app).getUsableSpace()<need+CaptureBudget.RESERVE)
+                            throw new IOException("超分空间不足 · 请预留 "+CaptureBudget.bytes(need+CaptureBudget.RESERVE));
                         if(bracket==null&&lens.manual&&metering!=null){
                             fixedTime=metering.get(CaptureResult.SENSOR_EXPOSURE_TIME);
                             fixedIso=metering.get(CaptureResult.SENSOR_SENSITIVITY);
                         }
                     }
+                    captureStarted=SystemClock.elapsedRealtime();
+                    budgetKey=CaptureBudget.timingKey(lens.key,output.key(),count,stops,speedMode);
                     burst=new PortableShot(app,lens.info,lens.key,output.format,output.size.getWidth(),output.size.getHeight(),degrees);
                     if(shift)burst.beginShift(lens,goal,bracket==null?1:bracket.stops,h);
                     else if(bracket!=null)burst.beginHdr();
@@ -607,7 +619,7 @@ final class PortableCamera {
         if(retired||disposed||burst==null)return;
         int depth=goal==0?readerDepth:Math.min(readerDepth,goal);
         try{
-            burst.queueInfo(depth,lens.minFrameNs(output),lens.stallNs(output),fallbackReason);
+            burst.queueInfo(speedMode,depth,lens.minFrameNs(output),lens.stallNs(output),fallbackReason);
             if(depth==1||!output.raw()){next();return;}
             pipeline=new Pipeline(depth);
             pipeline.start();
@@ -821,6 +833,11 @@ final class PortableCamera {
         if(goal>0&&burst.saved>=goal)completeStills();else h.post(this::next);
     }
     private void completeStills(){
+        long duration=SystemClock.elapsedRealtime()-captureStarted;
+        if(output.raw()&&goal>0&&burst.saved==goal&&duration>0){
+            burst.captureElapsedMs=duration;
+            app.getSharedPreferences(PREF,0).edit().putLong(budgetKey,duration).apply();
+        }
         if((shift||bracket!=null)&&burst.saved==goal){
             try{
                 actual="原片 · "+burst.enqueue();

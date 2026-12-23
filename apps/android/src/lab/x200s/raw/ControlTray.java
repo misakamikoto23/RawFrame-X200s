@@ -85,8 +85,18 @@ final class ControlTray extends FrameLayout {
     }
 
     void choices(String title, String[] labels, int selected, IntPredicate available, IntConsumer pick) {
+        choices(title, labels, selected, available, pick, false);
+    }
+
+    void scenes(String[] labels, IntPredicate available, IntConsumer pick) {
+        choices("场景 · 当前镜头，选择后按快门", labels, -1, available, pick, true);
+    }
+
+    private void choices(String title, String[] labels, int selected, IntPredicate available,
+                         IntConsumer pick, boolean fit) {
         begin(title);
         HorizontalScrollView strip = new HorizontalScrollView(getContext());
+        strip.setFillViewport(fit);
         strip.setScrollbarFadingEnabled(false);
         LinearLayout row = new LinearLayout(getContext());
         strip.addView(row, WRAP_CONTENT, MATCH_PARENT);
@@ -97,6 +107,12 @@ final class ControlTray extends FrameLayout {
             boolean enabled = available.test(i);
             TextView option = label(labels[i], active ? 0xff101114 : WHITE, 13);
             option.setMinWidth(Math.round(62 * dp));
+            if (fit) {
+                int padding = Math.round(3 * dp);
+                option.setPadding(padding, 0, padding, 0);
+                option.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1,
+                        android.util.TypedValue.COMPLEX_UNIT_SP);
+            }
             option.setSelected(active);
             option.setOnClickListener(v -> {
                 close();
@@ -108,7 +124,8 @@ final class ControlTray extends FrameLayout {
             bg.setColor(active ? GOLD : 0xff30333a);
             bg.setCornerRadius(dp * 10);
             option.setBackground(bg);
-            LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT);
+            LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(
+                    fit ? Math.round(68 * dp) : WRAP_CONTENT, MATCH_PARENT, fit ? 1 : 0);
             layout.setMargins(Math.round(3 * dp), 0, Math.round(3 * dp), Math.round(6 * dp));
             row.addView(option, layout);
             if (active) strip.post(() -> strip.scrollTo(Math.max(0,

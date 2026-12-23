@@ -36,7 +36,7 @@
 python3 tools/run_host_tests.py --strict-docs
 ```
 
-覆盖：`core/` CMake + `CoreAbiTest`、C++ 动态配准/融合/高光回归、13 项纯 Java 单测（含 DNG 恢复校验）、4 份 JSON Schema 语法与元信息、Python 脚本语法与 HTML 文档全站链接/锚点/Manifest 校验。加 `--full` 可附跑全分辨率 `ShiftAlignTest` / `ShiftMergeTest`。
+覆盖：`core/` CMake + `CoreAbiTest`、C++ 动态配准/融合/高光回归、14 项纯 Java 单测（含 DNG 恢复、拍前预算与陀螺仪提示）、4 份 JSON Schema 语法与元信息、Python 脚本语法与 HTML 文档全站链接/锚点/Manifest 校验。加 `--full` 可附跑全分辨率 `ShiftAlignTest` / `ShiftMergeTest`。
 
 单独运行文档校验或 Resolve 脚本单测：
 

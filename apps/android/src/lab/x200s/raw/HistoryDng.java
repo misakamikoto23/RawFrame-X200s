@@ -29,10 +29,11 @@ final class HistoryDng {
     static boolean linear(Path file)throws IOException{
         return new HistoryDng().check(file,null,false);
     }
-    // Rebuilding a JPEG requires the original geometry and scale, not just a valid byte count.
-    static boolean matchesLinear(Path file,int width,int height,int orientation,int baseline)throws IOException{
+    // Same geometry alone cannot distinguish a 1x HDR result from a smaller camera's 2x stack.
+    static boolean matchesLinear(Path file,int width,int height,int orientation,int baseline,int frames)throws IOException{
         HistoryDng image=new HistoryDng();
         if(!image.check(file,null,false))return false;
+        if("RawFrame Portable HDR".equals(image.text(305))!=(frames==3))return false;
         int exposure=image.offset(50730,10,1);
         return image.scalar(256,4,width)&&image.scalar(257,4,height)&&image.scalar(274,3,orientation)
                 &&exposure>=0&&image.b.getInt(exposure)==baseline&&image.b.getInt(exposure+4)==1;

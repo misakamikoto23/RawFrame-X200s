@@ -83,6 +83,10 @@
                       <div><a href="https://developer.android.com/reference/android/hardware/camera2/CameraCharacteristics">CameraCharacteristics</a> · <a href="https://developer.android.com/reference/android/hardware/camera2/CameraMetadata">CameraMetadata</a><p>RAW、MANUAL_SENSOR 及流配置表声明；仍需真实会话开流与拍片核验。</p></div>
                     </article>
                     <article class="source-item">
+                      <div class="source-kind">Android · Motion</div>
+                      <div><a href="https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion">陀螺仪与偏置</a> · <a href="https://developer.android.com/reference/android/hardware/camera2/params/StreamConfigurationMap">流的最短帧时与停顿</a><p>角速度不代表图像平移；Camera2 流时序不含本应用的写盘代价，二者只用于<a href="../architecture.html#capture-guide">取景提示</a>。</p></div>
+                    </article>
+                    <article class="source-item">
                       <div class="source-kind">Android · Build</div>
                       <div><a href="https://developer.android.com/build/releases/agp-9-2-0-release-notes">AGP 9.2 兼容表</a> · <a href="https://developer.android.com/about/versions/17/setup-sdk">Android 17 SDK</a> · <a href="https://developer.android.com/guide/practices/page-sizes">16 KiB 页</a> · <a href="https://docs.gradle.org/9.4.1/userguide/gradle_wrapper.html">Wrapper 校验</a><p>据此锁定 <a href="../adr/index.html#adr-0005">ADR-0005</a> 的 Gradle/JDK/NDK 组合；ELF 段和 APK 中未压缩库的 ZIP 对齐分别验证，不能互相替代。</p></div>
                     </article>

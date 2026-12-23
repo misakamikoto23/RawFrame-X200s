@@ -63,10 +63,12 @@
                       <thead><tr><th scope="col">字段分组</th><th scope="col">关键字段</th><th scope="col">说明与单位</th></tr></thead>
                       <tbody>
                         <tr><td>版本与身份</td><td><code>schemaVersion</code> / <code>coreVersion</code> / <code>version</code> / <code>platform</code> / <code>id</code></td><td>分离应用、算法与契约版本；<code>id</code> 形如 <code>PORT_YYYYMMDD_HHMMSS_SSS</code>。</td></tr>
-                        <tr><td>输入与校准</td><td><code>format</code> / <code>width</code> / <code>height</code> / <code>cfa</code> / <code>whiteLevel</code> / <code>blackLevel[4]</code></td><td><code>cfa</code> 枚举 0=RGGB, 1=GRBG, 2=GBRG, 3=BGGR；保留 <code>.raw</code> 离线恢复所需元数据。</td></tr>
-                        <tr><td>连拍节奏</td><td><code>burstDepth</code> / <code>captureFps</code> / <code>meanIntervalMs</code> / <code>maxIntervalMs</code> / <code>burstFallback</code></td><td>基于相邻已保存帧的传感器时间戳计算，不含末帧后置融合耗时。</td></tr>
+                        <tr><td>输入与校准</td><td><code>format</code> / <code>width</code> / <code>height</code> / <code>cfa</code> / <code>whiteLevel</code> / <code>blackLevel[4]</code></td><td><code>cfa</code> 枚举 0=RGGB, 1=GRBG, 2=GBRG, 3=BGGR；其他阵列编号只记入 <code>nonBayerArrangement</code>，不送入 Bayer 融合。保留 <code>.raw</code> 离线恢复所需元数据。</td></tr>
+                        <tr><td>连拍节奏</td><td><code>burstSpeed</code> / <code>burstDepth</code> / <code>captureFps</code> / <code>meanIntervalMs</code> / <code>maxIntervalMs</code> / <code>burstFallback</code></td><td>auto / fast / serial 是请求策略，队列深度是实际值。帧率和间隔基于相邻已保存帧的传感器时间戳计算，不含末帧后置融合耗时。</td></tr>
+                        <tr><td>原片采集</td><td><code>captureElapsedMs</code></td><td>通用定张数 RAW 组从创建拍摄目录前到末帧保存回执的单调时钟毫秒数。与“上次采集”共用，排除前置对焦、后台排队和融合。持续连拍、中止、缺少完成回执或旧组可无该字段；不代表首次用户操作耗时。</td></tr>
                         <tr><td>重放输入</td><td><code>createdAtMs</code> / <code>fusionInputs[]</code> / <code>legacyDngCalibration</code></td><td>毫秒纪元时间与传感器时钟分开。逐帧存相对文件名、长度、时间戳与曝光（ns）、ISO、黑白电平、CFA 位置顺序的增益、列主序 3×3 CCM 和来源。无图像数据与坐标。旧版配对 DNG 只用 AsShotNeutral 与 ForwardMatrix1 近似恢复色彩，并明确标注。</td></tr>
                         <tr><td>后台检查点</td><td><code>fusionState</code> / <code>fusionIssue</code> / <code>fusionAttempt</code></td><td>采集 <code>stage</code> 与合成分离。queued / running 不是存活保证；暂停 paused、失败 failed 可手动重试；dng_saved 只补 JPEG；published 不重复发布。每次真正执行增加尝试次数。</td></tr>
+                        <tr><td>后台用时</td><td><code>fusionQueueMs</code> / <code>fusionElapsedMs</code></td><td>最近一次从提交到执行、从执行到完成或中止的单调时钟耗时（ms）。不计手动重试前的等待，也不混入拍前采集时间。进程中断时可能没有结束用时。</td></tr>
                         <tr><td>超分与回退</td><td><code>shiftEngine</code> / <code>shiftAccepted</code> / <code>shiftSupportPercent</code> / <code>shiftPhaseCoverage</code> / <code>shiftFallback</code></td><td>明确区分 <code>native-grid</code>、<code>java-affine</code> 与未来 <code>core-c-abi</code>，记录每帧拒帧原因。</td></tr>
                       </tbody>
                     </table>
@@ -112,7 +114,7 @@
                     <li><strong>证据分级字段</strong>：<code>evidenceLevel</code> 显式区分 <code>declared-only</code>、<code>session-opened</code>、<code>short-burst-verified</code>、<code>full-qa-verified</code>。</li>
                     <li><strong>逐镜头能力</strong>：同时记录 <code>bayerRawAvailable</code> 与 <code>appleProRawAvailable</code>，防止混淆。</li>
                     <li><strong>原因式状态</strong>：每个模式记录 <code>status</code>（PASS/PARTIAL/FAIL/UNKNOWN/UNSUPPORTED）及可读 <code>reason</code>。</li>
-                    <li><strong>Android 声明报告：</strong>设备检测 → 导出脱敏 JSON，写入 <code>Download/RawFrame/Diagnostics/</code>。当前只生成 <code>declared-only</code>；候选模式为 <code>PARTIAL</code>，不符合当前准入的模式为 <code>UNSUPPORTED</code>。不会把开流或拍摄结果自动推断为 PASS。<code>rawFormats</code> 的帧时未知为 null，存储位数不等于有效位深。</li>
+                    <li><strong>Android 声明报告：</strong>设备检测 → 导出脱敏 JSON，写入 <code>Download/RawFrame/Diagnostics/</code>。同时记录 <code>appVersion</code>、<code>coreVersion</code> 与 <code>schemaVersion</code>。目前仅生成 <code>declared-only</code>；候选模式为 <code>PARTIAL</code>，不符合当前准入的模式为 <code>UNSUPPORTED</code>。不会把开流或拍摄结果自动推断为 PASS。<code>rawFormats</code> 的帧时未知为 null，存储位数不等于有效位深。</li>
                     <li><strong>兼容扩展：</strong>可选 <code>unavailableLenses[]</code> 收录无法取得参数或缺少朝向的条目（<code>cameraId</code>、可选 <code>physicalId</code> 和固定 <code>reason</code>），而非猜测朝向或 Bayer。独立公开的 ID 只列一次；逻辑相机下未直接公开的镜头使用父 ID + 物理 ID。</li>
                     <li><strong>隐私：</strong>白名单只含版本、生成时间、厂商/型号、系统发行版本及 Build.ID、运行内存类别与相机特性。仅保留短数字通道号，其他 ID 在单份报告中使用别名。不会复制本地状态文字、异常正文、路径、序列号、系统指纹、媒体或坐标。剪贴板与文件使用同一序列化器，无后台上传。</li>
                   </ul>
@@ -129,7 +131,7 @@
             <pre class="code-block" role="region" aria-label="主机测试运行命令" tabindex="0"><code># 默认快速全量回归（约 25 秒）：
 #   1) core/ CMake + CoreAbiTest
 #   2) ShiftDynamicAlignTest / ShiftDynamicMergeTest / ShiftHighlightTest
-#   3) 13 项零 SDK 纯 Java 单测（含 Bayer 条带与 Linear DNG 恢复边界）
+#   3) 14 项零 SDK 纯 Java 单测（含 Bayer 条带、DNG 恢复、预算与角速度提示）
 #   4) 4 份 JSON Schema 语法与元信息 + 12 份 Python 脚本语法检查
 #   5) HTML 文档全站链接、锚点、标题层级与 Manifest 严格校验
 python3 tools/run_host_tests.py --strict-docs
@@ -162,6 +164,7 @@ python3 tools/check_android_apk.py --portable-only build/android/RawFrame-portab
             <div class="section-head">
               <h2>实机验证协议（Phase 1 必过清单）</h2>
               <p>任何机型在 <a href="compatibility.html">设备兼容矩阵</a> 升级为“已有实测 PASS”前，必须完成以下 5 步：</p>
+              <p>仅核对原片：在仓库根目录运行 <code>python3 apps/android/tools/verify_dng.py --decode --json "/path/to/RAW_000000.dng"</code>，需安装 rawpy。按 <code>frames.csv</code> 中的实际文件名逐帧取样；对照曝光、ISO、尺寸、黑白电平、CFA 和字节数。不要把 <code>_Linear.dng</code> 或紧排 <code>.raw</code> 交给 Bayer DNG 校验器。只记录脱敏汇总，不将原片、完整路径或未审查的清单入库。</p>
             </div>
             <div class="card-grid">
               <article class="card span-6">
@@ -169,8 +172,8 @@ python3 tools/check_android_apk.py --portable-only build/android/RawFrame-portab
                 <h3>探测、开流与中断安全</h3>
                 <ol class="list-compact">
                   <li><strong>逐镜头探针</strong>：导出结构化能力报告，记录完整型号、地区 SKU 与系统 Build。</li>
-                  <li><strong>短拍与连拍测速</strong>：在日光静物下分别以“兼容 / 自动 / 高速”各拍 16 张，核对 <code>meanIntervalMs</code>、<code>maxIntervalMs</code> 与 <code>burstFallback</code>。</li>
-                  <li><strong>异常恢复演练</strong>：拍摄中按快门中止、切后台、模拟低空间，核验已写入单帧 RAW 完整保留且无僵尸 <code>IS_PENDING</code> 媒体项。</li>
+                  <li><strong>短拍与连拍测速</strong>：在日光静物下分别以“兼容 / 自动 / 高速”各拍 16 张，核对 <code>burstSpeed</code>、<code>burstDepth</code>、<code>captureElapsedMs</code>、<code>meanIntervalMs</code>、<code>maxIntervalMs</code> 与 <code>burstFallback</code>。</li>
+                  <li><strong>异常恢复演练</strong>：拍摄中按快门中止、切后台、模拟低空间；另在相册插入后、清单更新前中断，重进历史恢复。核验已写入单帧 RAW 完整保留且无僵尸 <code>IS_PENDING</code> 媒体项。</li>
                 </ol>
               </article>
               <article class="card span-6">

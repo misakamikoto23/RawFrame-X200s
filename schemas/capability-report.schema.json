@@ -17,7 +17,10 @@
     "generatedAt": { "type": "string", "format": "date-time" },
     "platform": { "type": "string", "enum": ["android", "ios", "ipados"] },
     "appVersion": { "type": "string", "examples": ["1.18.0"] },
-    "coreVersion": { "type": "string", "examples": ["1.0.0"] },
+    "coreVersion": {
+      "type": "string", "examples": ["1.0.0"],
+      "description": "Bundled algorithm baseline. Does not imply that native fusion ran or a camera session opened."
+    },
     "evidenceLevel": {
       "type": "string",
       "enum": ["declared-only", "session-opened", "short-burst-verified", "full-qa-verified"],

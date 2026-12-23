@@ -169,8 +169,9 @@
                 </tbody>
               </table>
             </div>
-            <p><strong>执行顺序：</strong>从设备检测导出脱敏报告，按相机与物理通道逐行记录声明 → 开流 → 单帧 → 16 / 48 张及异常恢复 → 三端解码。每个阶段写入<a href="#record-fields">实测字段</a>，保留不可用原因。未宣称支持的通道不强开；测试协议见<a href="schemas.html#device-protocol">数据契约与验证</a>。</p>
+            <p><strong>执行顺序：</strong>从设备检测导出脱敏报告，按相机与物理通道逐行记录声明 → 开流 → 单帧 → 16 / 48 张及异常恢复 → 三端解码。每个阶段写入<a href="#record-fields">实测字段</a>，保留不可用原因。核对报告与清单的应用、Core、Schema 版本；对比请求速度、实际队列深度、帧间隔和原片采集耗时。未宣称支持的通道不强开；测试协议见<a href="schemas.html#device-protocol">数据契约与验证</a>。</p>
             <p><strong>独立的软件证据：</strong>Lightroom Classic 15.3、RawTherapee 5.10、rawpy 0.28.0 分别读出 12/12 份合成 Linear DNG。四种方向与中性灰检查通过，但三档 BaselineExposure 的响应并不一致。<a href="../research/experiments/EXP-20261223-linear-dng.html#results">实验结果</a>不证明任何 OEM 镜头颜色正确，也不替代单帧 Bayer 互操作测试。</p>
+            <p><strong>模拟器 Bayer 原片复核：</strong>API 30 手机 16 张、API 37 平板单张、API 37 折叠屏 48 张及手动中止保留的 6 张，共 71 份系统写入的 1856 × 1392 RGGB DNG。按 21 列时间表核过文件长度、图像与元数据时间戳、ISO 和曝光；用 <a href="../apps/android/tools/verify_dng.py">verify_dng.py</a> 和 rawpy 完整解码，未显影采样与 tifffile 逐值一致。只覆盖模拟画面、EXIF 6 与这一个 Bayer 布局，不计入上面的 12 份 Linear DNG，也不评定实拍颜色。</p>
           </section>
 
           <section class="section" id="gates">
@@ -222,7 +223,7 @@
               <article class="card span-4">
                 <div class="card-kicker">Outcome</div>
                 <h3>实测与外部解码</h3>
-                <p class="subtle">各模式 PASS/PARTIAL/FAIL/UNKNOWN、有效帧占比、融合耗时、峰值内存、温升与第三方 DNG 打开验证。</p>
+                <p class="subtle">各模式 PASS / PARTIAL / FAIL / UNKNOWN、有效帧占比、融合耗时、峰值内存、温升与第三方 DNG 打开验证。</p>
               </article>
             </div>
           </section>

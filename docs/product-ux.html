@@ -117,7 +117,7 @@
                 <div class="card-kicker">T1.3 · 后台融合</div>
                 <h3 id="fusion-retry">原片存完即可拍下一组</h3>
                 <p class="subtle">拍摄时请保持前台。原片提交后可继续拍摄或离开取景页；取景页和历史页显示后台进度与排队组数。历史页可选择开启系统通知，拒绝通知不会阻断拍摄或处理。</p>
-                <p>在“历史”点开拍摄组。中断、过热或空间紧张时先排除原因，再点“重新合成”；已有合成 DNG 时只“补存 JPEG”。旧组使用近似色彩时会注明。已有成片、输入缺失或仍在处理的组不提供重复合成按钮。清理须等写入结束。</p>
+                <p>在“历史”点开拍摄组。中断、过热或空间紧张时先排除原因，再点“重新合成”；已有合成 DNG 时只“补存 JPEG”。已发布 JPEG 但记录中断时可“核对已发布 JPEG”，同名项无法确认则停止。旧组使用近似色彩时会注明。已有成片、输入缺失或仍在处理的组不提供重复合成按钮。清理须等写入结束。</p>
               </article>
 
               <article class="card span-6">
@@ -135,10 +135,11 @@
               </article>
 
               <article class="card span-6">
-                <div class="card-kicker">痛点 06 · 术语门槛过高</div>
-                <h3>面向普通摄影师的“场景导向”引导不足</h3>
-                <p class="subtle">当前选项直接暴露 <code>RAW_SENSOR / RAW10 / RAW12</code>、队列深度 <code>6/12/1</code>、<code>±1/2/3 EV</code>、<code>shiftSupportPercent</code> 等工程术语，首次打开的新用户不知道“我现在拍夜景建筑/静物微距应该点哪几个按钮”。</p>
-                <p><strong>改进方向：</strong>保留完整专业参数的同时，增加<strong>场景预设（手持细节超分 / 大光比静物 HDR / 极速单拍 RAW）</strong>与拍前“空间 + 预计耗时 + 推荐引擎”一键摘要。</p>
+                <div class="card-kicker">T1.5 · 拍摄引导</div>
+                <h3 id="scene-guides">场景预设、预算与手持提示</h3>
+                <p class="subtle">首次试拍：通用取景 → 场景 → 手持细节，选有纹理的静物，按一次快门。保持构图，自然握持，不要刻意摇晃。环形进度代表已保存原片，不代表配准成功。合成未通过时取景页给出重拍建议，历史页保留具体原因。</p>
+                <p>其余预设为大光比静物（HDR 48 张、±1 EV 起步）、快速单拍（当前镜头的连拍优先 RAW）和电影灰片（RF-Log、无声）。预设不自动拍照，不改变所选镜头。灰色选项说明限制；仍可手调格式、EV、包围范围与队列速度。</p>
+                <p>快门旁的“理论采集”依据镜头声明与测光，不含实际写盘、排队或融合，未知时明确标出；有同配置的历史计时后改为“上次采集”。预留空间包含安全余量，不是成片体积。完整定张数 RAW 的历史详情分列原片采集、后台排队和处理时间。自动、高速、兼容是请求设置，实际队列深度可能更小。</p>
               </article>
             </div>
           </section>
@@ -220,17 +221,17 @@
                   </tr>
                   <tr data-filter-item="ideas" data-priority="p1" data-category="ux" data-keywords="场景预设 智能推荐 新手模式 预算">
                     <td><span class="state p1">P1</span></td>
-                    <td><strong>“场景预设”与拍前资源预算胶囊</strong></td>
+                    <td><strong>T1.5 已实现 · 场景预设与预算胶囊</strong></td>
                     <td>拍摄与交互 UX</td>
-                    <td>一键切换“手持细节（16 张） / 建筑大光比（48 张 HDR） / 极速 RAW 单拍 / 电影灰片”，快门旁直接显示预计耗时、占用空间（GiB）与剩余容量安全提示。</td>
-                    <td>基于已有的 <code>PortableShift.bytes()</code> 与镜头实测帧间隔估算。</td>
+                    <td>在场景栏直接选择四种预设，显示采集时间、预计预留空间与剩余容量；录像改为每分钟目标用量。</td>
+                    <td>复用 <code>PortableShift.bytes()</code> 与同配置采集计时。模拟器操作不代替首次用户理解度。</td>
                   </tr>
                   <tr data-filter-item="ideas" data-priority="p1" data-category="ux" data-keywords="手持 稳定 陀螺仪 亚像素 提示">
                     <td><span class="state p1">P1</span></td>
-                    <td><strong>手持超分实时微位移与稳定度引导环</strong></td>
+                    <td><strong>T1.5 已实现 · 手持稳定度引导环</strong></td>
                     <td>拍摄与交互 UX</td>
-                    <td>连拍时用实时陀螺仪读数驱动轻量中心提示环：提示“保持平稳 / 晃动过大可能拒帧 / 支架完全静止提示”，帮助用户一次拍出高 <code>shiftPhaseCoverage</code> 成片。</td>
-                    <td>基于现有 <code>ShiftMotion</code> 陀螺仪采样，仅 UI 提示不阻塞 Camera2 回调。</td>
+                    <td>按角速度提示“保持平稳 / 晃动偏大 / 接近静止”；无传感器或读数过期时不提供虚假稳定结论。不能推断是否使用支架、画面平移量或亚像素覆盖。</td>
+                    <td>复用 <code>ShiftMotion</code> 采样，未改变配准阈值；算法仍按 RAW 验证位移。详见<a href="architecture.html#capture-guide">计算口径</a>。</td>
                   </tr>
                   <tr data-filter-item="ideas" data-priority="p1" data-category="imaging" data-keywords="运动自适应 去鬼影 IMU 先验 局部降权">
                     <td><span class="state p1">P1</span></td>

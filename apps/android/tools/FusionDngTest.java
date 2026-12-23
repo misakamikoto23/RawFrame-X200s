@@ -99,10 +99,11 @@ public final class FusionDngTest {
             dng.write(0, 48, ByteBuffer.allocateDirect(64 * 48 * 6));
             dng.finish();
         }
-        require(HistoryDng.matchesLinear(path, 64, 48, 6, 3), "Recover intact Linear DNG");
-        require(!HistoryDng.matchesLinear(path, 48, 64, 6, 3), "Reject transposed dimensions");
-        require(!HistoryDng.matchesLinear(path, 64, 48, 1, 3), "Reject wrong orientation");
-        require(!HistoryDng.matchesLinear(path, 64, 48, 6, 4), "Reject wrong linear scale");
+        require(HistoryDng.matchesLinear(path, 64, 48, 6, 3, 16), "Recover intact Linear DNG");
+        require(!HistoryDng.matchesLinear(path, 48, 64, 6, 3, 16), "Reject transposed dimensions");
+        require(!HistoryDng.matchesLinear(path, 64, 48, 1, 3, 16), "Reject wrong orientation");
+        require(!HistoryDng.matchesLinear(path, 64, 48, 6, 4, 16), "Reject wrong linear scale");
+        require(!HistoryDng.matchesLinear(path, 64, 48, 6, 3, 3), "Do not use a 2x result for HDR3");
         byte[] saved = Files.readAllBytes(path);
         try (ShiftDng ignored = new ShiftDng(dir.toFile(), name, 64, 48, 6, "", 16, false,
                 1000, 8_000_000, 100, "Synthetic", "Fixture", 3)) {
@@ -111,7 +112,42 @@ public final class FusionDngTest {
             require(Arrays.equals(saved, Files.readAllBytes(path)), "Existing DNG changed");
         }
         Files.write(path, Arrays.copyOf(saved, saved.length - 2));
-        require(!HistoryDng.matchesLinear(path, 64, 48, 6, 3), "Truncated Linear DNG");
+        require(!HistoryDng.matchesLinear(path, 64, 48, 6, 3, 16), "Truncated Linear DNG");
+        String hdrName = "PORT_20261223_120001_001_Linear.dng";
+        try (ShiftDng dng = new ShiftDng(dir.toFile(), hdrName, 64, 48, 6, "", 3, true,
+                1000, 8_000_000, 100, "Synthetic", "Fixture", 3)) {
+            dng.write(0, 48, ByteBuffer.allocateDirect(64 * 48 * 6));
+            Path hdr = dng.finish().toPath();
+            require(HistoryDng.matchesLinear(hdr, 64, 48, 6, 3, 3), "Recover a three-exposure result");
+            require(!HistoryDng.matchesLinear(hdr, 64, 48, 6, 3, 16), "Do not use HDR3 for a 2x stack");
+        }
+    }
+
+    private static void dedicatedPreview() {
+        // Independent Rec.709 codes for black, 18% gray, scene white and brighter highlights.
+        double[] scene = {0, .18, 1, 2};
+        for (int baseline = 3; baseline <= 5; baseline++) {
+            for (boolean hdr : new boolean[]{false, true}) {
+                if (!hdr && baseline != 3) continue;
+                PortableHdrMerge.Preview preview = PortableHdrMerge.Preview.shift(2, 2, baseline, Long.MAX_VALUE);
+                require(preview != null, "Preview allocation");
+                preview.dedicatedTone(baseline, hdr);
+                short[] rgb = new short[4 * 4 * 3];
+                for (int y = 0; y < 4; y++) {
+                    short value = (short)Math.round(scene[y] * (65536 >> baseline));
+                    Arrays.fill(rgb, y * 12, (y + 1) * 12, value);
+                }
+                preview.add(0, 4, rgb);
+                require(preview.complete(), "Missing dedicated preview stripe");
+                // At +5 EV, quantizing 18% to 369/2048 crosses the 122.5 rounding boundary.
+                int gray = baseline == 5 ? 123 : 122;
+                int[] expected = hdr ? new int[]{0, gray, 225, 240} : new int[]{0, gray, 235, 248};
+                for (int i = 0; i < 16; i++)
+                    require((preview.nv21[i] & 255) == expected[i / 4], "Dedicated luminance");
+                for (int i = 16; i < preview.nv21.length; i++)
+                    require((preview.nv21[i] & 255) == 128, "Dedicated neutral chroma");
+            }
+        }
     }
 
     public static void main(String[] args) throws Exception {
@@ -119,7 +155,8 @@ public final class FusionDngTest {
         try {
             bayer(dir);
             recovery(dir);
-            System.out.println("Fusion DNG: 4 CFA patterns, malformed strips and publication recovery passed");
+            dedicatedPreview();
+            System.out.println("Fusion DNG: 4 CFA patterns, malformed strips, output recovery and Rec.709 preview passed");
         } finally {
             try (java.nio.file.DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
                 for (Path path : entries) Files.deleteIfExists(path);

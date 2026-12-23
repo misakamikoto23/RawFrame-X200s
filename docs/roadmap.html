@@ -64,6 +64,7 @@
                   <li>✅ 内联参数、EV 快调与四项取景辅助</li>
                   <li>✅ 设备能力卡与脱敏 JSON、后台融合队列与历史重试</li>
                   <li>三端合成 Linear DNG 解码已核对；仍需逐镜头实拍色彩复核</li>
+                  <li>场景、预算与稳定度提示已实现；首次用户验收待测</li>
                 </ul>
               </article>
               <article class="phase-card gated">
@@ -200,13 +201,13 @@
                     <td>各机型每镜头写入 <a href="compatibility.html">兼容矩阵</a>；Linear DNG 在 Lightroom / RawTherapee / rawpy 验证通过；立 ADR-0007。</td>
                     <td><span class="state progress">真机门控待验</span><br><a href="adr/index.html#adr-0007">ADR-0007</a> 与<a href="../research/experiments/EXP-20261223-linear-dng.html">三端合成实验</a>已落地。尚无本轮 OEM 实测。</td>
                   </tr>
-                  <tr data-filter-item="tasks" data-phase="p1" data-status="planned">
+                  <tr data-filter-item="tasks" data-phase="p1" data-status="progress">
                     <td><strong>T1.5</strong></td>
                     <td>Phase 1</td>
                     <td><strong>场景预设 + 拍前预算胶囊 + 手持微位移引导环</strong>：整合现有空间估算与陀螺仪统计为直观拍摄前/中提示</td>
                     <td>体验 UX (P1)</td>
                     <td>首次用户 30 秒内能正确完成一组 16 张超分试拍并看懂成片质量提示。</td>
-                    <td><span class="state planned">待启动</span></td>
+                    <td><span class="state progress">功能已实现 · 用户验收待测</span><br><a href="product-ux.html#scene-guides">模拟器走查</a>不作为首次用户理解度证据。</td>
                   </tr>
                   <tr data-filter-item="tasks" data-phase="p2" data-status="planned">
                     <td><strong>T2.1</strong></td>
@@ -268,6 +269,7 @@
               <p>遇到以下任一阻断条件时立即按回退策略收敛范围。</p>
             </div>
             <div class="callout">
+              <p><strong>当前停在 Phase 1 出口：</strong>T1.4 按<a href="compatibility.html#oem-qa">实际设备与镜头</a>记录，不从三端显影实验外推。T1.5 从相机已授权、取景就绪开始计时：让首次使用者独立完成“拍一组手持细节”并解释原片是否保存、合成是否成功或如何重拍。记录到完成采集的秒数及提示理解情况，分开记录后台等待。<code>captureElapsedMs</code> 只计原片采集；它和自动化操作耗时都不能替代首次用户成绩。</p>
               <p><strong>核心闸门规则：</strong>① 未完成 Gradle + CI 与 <code>core/</code> C ABI 收口前，不启动全量 iOS UI 开发；② 若多台 iPhone 实测 Bayer RAW 连拍帧率或元数据无法稳定形成亚像素覆盖，立即停止“Android/iOS 机内 SR 功能对等”假设，转向“iOS 高质量 RAW 单拍/导入 + 共享 Core 桌面/离线超分”高价值路线；③ 任何新版本发布必须同步更新 <code>docs/changelog.html</code> 与 <code>docs/compatibility.html</code>。</p>
             </div>
           </section>

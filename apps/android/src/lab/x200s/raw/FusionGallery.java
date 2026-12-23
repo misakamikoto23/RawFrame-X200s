@@ -12,8 +12,10 @@ import android.graphics.Rect;
 import android.graphics.YuvImage;
 import android.media.ExifInterface;
 import android.net.Uri;
+import android.os.Bundle;
 import android.provider.MediaStore;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -39,17 +41,69 @@ final class FusionGallery {
         pendingRows(job).edit().remove(job.id).apply();
     }
 
-    static Uri find(FusionJob job) throws IOException {
+    static Uri find(FusionJob job, int width, int height) throws IOException {
         ContentResolver resolver = job.app.getContentResolver();
         String previous = pendingRows(job).getString(job.id, null);
         if (previous != null) {
             Uri recovered = recover(job, previous);
-            if (recovered != null) return recovered;
+            if (recovered != null) {
+                verify(resolver, recovered, width, height, job.orientation);
+                return recovered;
+            }
         }
-        try (Cursor c = resolver.query(PHOTOS, new String[]{_ID}, SCOPE + " AND " + IS_PENDING + "=0",
-                args(job), null)) {
+        Bundle query = new Bundle();
+        query.putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE);
+        query.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, SCOPE);
+        query.putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args(job));
+        Uri existing = null;
+        try (Cursor c = resolver.query(PHOTOS, new String[]{_ID, IS_PENDING, DATE_TAKEN, SIZE}, query, null)) {
             if (c == null) throw new IOException("无法核对已发布照片");
-            return c.moveToFirst() ? ContentUris.withAppendedId(PHOTOS, c.getLong(0)) : null;
+            while (c.moveToNext()) {
+                Uri uri = ContentUris.withAppendedId(PHOTOS, c.getLong(0));
+                if (c.getInt(1) == 1) discardUnlinked(job, uri, c.getLong(2), c.getLong(3));
+                else if (existing == null) existing = uri;
+                else throw new IOException("相册有多份同名照片，未重复发布");
+            }
+        }
+        if (existing != null) verify(resolver, existing, width, height, job.orientation);
+        return existing;
+    }
+
+    // Death after insert() but before the private URI commit can leave an empty row.
+    // Never discard a published image or a partially written JPEG without its private pointer.
+    private static void discardUnlinked(FusionJob job, Uri uri, long taken, long size) throws IOException {
+        String message = "同名待发布照片无法核对，未覆盖";
+        if (taken <= 0 || taken != job.wall || size != 0) throw new IOException(message);
+        ContentResolver resolver = job.app.getContentResolver();
+        String filter = SCOPE + " AND " + IS_PENDING + "=1 AND " + DATE_TAKEN + "=? AND (" +
+                SIZE + " IS NULL OR " + SIZE + "=0)";
+        String[] values = {job.app.getPackageName(), MediaNames.PHOTOS, job.id + ".jpg", Long.toString(job.wall)};
+        try {
+            // MediaStore's cached size can be null even when a writer has created the file.
+            try (InputStream in = resolver.openInputStream(uri)) {
+                if (in == null || in.read() != -1) throw new IOException(message);
+            } catch (FileNotFoundException notCreated) {
+                // An interrupted insert may have a database row but no backing file yet.
+            }
+            if (resolver.delete(uri, filter, values) != 1) throw new IOException(message);
+        } catch (SecurityException changed) {
+            throw new IOException(message, changed);
+        }
+    }
+
+    private static void verify(ContentResolver resolver, Uri uri, int width, int height, int orientation)
+            throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream in = resolver.openInputStream(uri)) {
+            if (in == null) throw new IOException("无法读取相册照片");
+            BitmapFactory.decodeStream(in, null, bounds);
+        }
+        if (bounds.outWidth != width || bounds.outHeight != height || !"image/jpeg".equals(bounds.outMimeType))
+            throw new IOException("相册照片格式或尺寸不符");
+        try (InputStream in = resolver.openInputStream(uri)) {
+            if (in == null || new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) != orientation)
+                throw new IOException("JPEG 方向不符");
         }
     }
 
@@ -77,17 +131,7 @@ final class FusionGallery {
                     throw new IOException("JPEG 编码失败");
                 stream.flush();
             }
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            try (InputStream in = resolver.openInputStream(uri)) {
-                if (in == null) throw new IOException("无法读取相册照片");
-                BitmapFactory.decodeStream(in, null, bounds);
-            }
-            if (bounds.outWidth != width || bounds.outHeight != height) throw new IOException("JPEG 尺寸不符");
-            try (InputStream in = resolver.openInputStream(uri)) {
-                if (in == null || new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) != job.orientation)
-                    throw new IOException("JPEG 方向不符");
-            }
+            verify(resolver, uri, width, height, job.orientation);
             job.check();
             values.clear();
             values.put(IS_PENDING, 0);

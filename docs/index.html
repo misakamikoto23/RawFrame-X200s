@@ -78,8 +78,8 @@
               </article>
               <article class="card span-3">
                 <div class="card-kicker">Android Host QA</div>
-                <div class="metric">13 / 13</div>
-                <p class="subtle">纯 Java 适配、队列、曝光、时序、历史命名与 DNG 恢复已纳入 <code>tools/run_host_tests.py</code>。</p>
+                <div class="metric">14 / 14</div>
+                <p class="subtle">纯 Java 适配、队列、曝光、时序、DNG 恢复与拍摄引导已纳入 <code>tools/run_host_tests.py</code>。</p>
               </article>
               <article class="card span-3">
                 <div class="card-kicker">Data Contracts</div>
@@ -209,7 +209,8 @@
               <p>随项目提交持续追加，完整记录见 <a href="changelog.html">演进与变更日志</a>。</p>
             </div>
             <div class="callout good">
-              <p><strong>2026-12-23 · T1.4：</strong><a href="../research/experiments/EXP-20261223-linear-dng.html">12 份合成 DNG</a>经 Lightroom Classic、RawTherapee 与 rawpy 解码，默认亮度不同。<a href="compatibility.html#oem-qa">当前版本逐镜头真机复测</a>尚未完成。</p>
+              <p><strong>2026-12-23 · T1.5：</strong>通用取景页新增<a href="product-ux.html#scene-guides">场景预设、拍前预算与手持提示</a>。模拟器已验证操作路径；首次用户 30 秒验收仍待观察，未放行 Phase 2。</p>
+              <p><strong>2026-12-23 · T1.4：</strong><a href="../research/experiments/EXP-20261223-linear-dng.html">12 份合成 Linear DNG</a>经 Lightroom Classic、RawTherapee 与 rawpy 解码，默认亮度不同。另有 71 份模拟器 Bayer 原片通过 rawpy / tifffile 码值核对。<a href="compatibility.html#oem-qa">当前版本逐镜头真机复测</a>尚未完成。</p>
               <p><strong>2026-12-23 · T1.3：</strong><a href="product-ux.html#fusion-retry">后台融合与历史重试</a>完成主机与模拟器验证：原片落盘可继续拍摄，合成 DNG 已提交时只补 JPEG。<a href="adr/index.html#adr-0006">ADR-0006</a>。未增加 OEM 真机结论。</p>
               <p><strong>2026-12-23 · T0.4：</strong>修复 SDK 定位后，7330e4d 的托管 CI 主机与 Android 作业均通过，覆盖至 T1.2。</p>
               <p><strong>2026-12-23 · T1.2：</strong>通用模式可横滑调节 EV、监看 LUT 和 RAW 拍摄模式，点按精调。四种<a href="product-ux.html#finder-guides">取景辅助</a>只用于预览。未发布新版本。</p>

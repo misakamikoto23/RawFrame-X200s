@@ -33,7 +33,7 @@ import static android.provider.MediaStore.MediaColumns.*;
 final class PortableShot {
     private static final String PHOTOS="Pictures/RawFrame/";
     private static final String OWN_PENDING=IS_PENDING+"=1 AND "+OWNER_PACKAGE_NAME+"=? AND "+RELATIVE_PATH+"=?";
-    private static final long RESERVE=256L<<20;
+    private static final long RESERVE=CaptureBudget.RESERVE;
     private final Context context;
     private final CameraCharacteristics camera;
     private final int format,width,height,orientation;
@@ -45,13 +45,16 @@ final class PortableShot {
     private boolean closed;
     private int fallbackCount;
     private long bytesTotal,firstNs,lastNs;
-    int saved;
+    volatile int saved;
+    long captureElapsedMs;
     private final PortableRaw.Cache cache=new PortableRaw.Cache();
     private long maxIntervalNs;
     private int intervals,focusSamples,movingFrames;
     private float closest,furthest;
-    void queueInfo(int depth,long minNs,long stallNs,String fallback)throws Exception{
+    void queueInfo(int speed,int depth,long minNs,long stallNs,String fallback)throws Exception{
         report.put("burstDepth",depth).put("rawMinFrameNs",minNs).put("rawStallNs",stallNs);
+        if(format!=ImageFormat.JPEG)
+            report.put("burstSpeed",speed==RawWindow.SERIAL?"serial":speed==RawWindow.FAST?"fast":"auto");
         if(fallback!=null&&!fallback.isEmpty())report.put("burstFallback",fallback);
     }
     String rate(){
@@ -64,7 +67,7 @@ final class PortableShot {
     private String inputError;
     private String lastName;
     private long lastBytes;
-    private ShiftMotion motion;
+    volatile ShiftMotion motion;
     void beginShift(DeviceCatalog.Lens lens,int count,int stops,android.os.Handler handler)throws Exception{
         report.put("mode",count==ShiftBracket.HDR?"HDR_SHIFT":"SHIFT").put("shiftTarget",count);
         if(count==ShiftBracket.HDR)report.put("bracketStops",stops).put("bracketEv",new org.json.JSONArray(ShiftBracket.order(stops)));
@@ -116,7 +119,7 @@ final class PortableShot {
     }
     void beginHdr()throws Exception{
         report.put("mode","HDR3").put("bracketEv",new org.json.JSONArray(new int[]{0,-1,1}));
-        if(dir.getUsableSpace()<RESERVE+24L*width*height)
+        if(dir.getUsableSpace()<RESERVE+CaptureBudget.hdr((long)width*height))
             throw new IOException("HDR 空间不足，请腾出空间后再拍");
         inputs=new FusionInputs(camera,report);
     }
@@ -163,8 +166,11 @@ final class PortableShot {
                         "Android ImageFormat."+name+", packed rows, no padding");
             // Preserve reported calibrations for a native .raw fallback. Never invent missing values.
             if(c!=null)try{
-                report.put("cfa",c.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT))
-                      .put("whiteLevel",c.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL));
+                Integer patternId=c.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT);
+                if(patternId!=null&&patternId>=0&&patternId<=3)report.put("cfa",patternId);
+                else if(patternId!=null)report.put("nonBayerArrangement",patternId);
+                Integer white=c.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL);
+                if(white!=null&&white>0)report.put("whiteLevel",white);
                 BlackLevelPattern pattern=c.get(CameraCharacteristics.SENSOR_BLACK_LEVEL_PATTERN);
                 if(pattern!=null){
                     int[] black=new int[4];pattern.copyTo(black,0);
@@ -241,7 +247,7 @@ final class PortableShot {
         Image.Plane[] planes=image.getPlanes();
         if(planes.length!=1)throw new IOException("图像平面数不符");
         boolean jpeg=format==ImageFormat.JPEG;
-        long required=jpeg?planes[0].getBuffer().remaining():2L*width*height+(4L<<20);
+        long required=jpeg?planes[0].getBuffer().remaining():CaptureBudget.rawFrame((long)width*height);
         if(dir.getUsableSpace()<RESERVE+required)throw new IOException("存储空间不足，已停止拍摄");
         long time=image.getTimestamp();
         Long matched=get(metadata,CaptureResult.SENSOR_TIMESTAMP);
@@ -315,6 +321,7 @@ final class PortableShot {
         if(focusSamples>0)report.put("focusSamples",focusSamples).put("focusMinDiopters",furthest)
             .put("focusMaxDiopters",closest);
         if(movingFrames>0)report.put("lensMovingFrames",movingFrames);
+        if(captureElapsedMs>0)report.put("captureElapsedMs",captureElapsedMs);
         report.put("saved",saved).put("rawFallbacks",fallbackCount).put("bytesTotal",bytesTotal)
               .put("firstNs",firstNs).put("lastNs",lastNs).put("issue",issue==null?"":issue)
               .put("stage",saved>0&&failure==null&&(issue==null||issue.isEmpty())?"finished":"interrupted");

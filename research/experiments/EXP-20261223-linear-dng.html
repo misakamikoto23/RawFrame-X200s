@@ -59,7 +59,7 @@
             </div>
             <p>色卡 6/6 × 3 读出。+3 EV 的四个方向在逆旋转后，所测中灰一致。以同一款显影器比较 +3 至 +5 EV 的绿色通道，Lightroom 的中灰范围为 35 个码值，RawTherapee 与 rawpy 的输出明显随线性存储标度变暗。不能将不同软件的输出数值直接相减解释为曝光误差。</p>
             <p>灰阶场景值为 0、0.0625、0.25、0.5、1、2、4、7.5。+3 EV 的绿色通道按此顺序为：</p>
-            <pre><code>Lightroom     0  22711  48791  58461  63242  64970  65439  65530
+            <pre class="code-block" role="region" aria-label="三款显影器的灰阶绿色通道读数" tabindex="0"><code>Lightroom     0  22711  48791  58461  63242  64970  65439  65530
 RawTherapee   0   5551  12709  18172  25464  35198  48191  63700
 rawpy         0    512   2048   4096   8192  16384  32768  61440</code></pre>
             <div class="table-wrap">
@@ -81,7 +81,7 @@ rawpy         0    512   2048   4096   8192  16384  32768  61440</code></pre>
           <section class="section" id="reproduce">
             <div class="section-head"><h2>复现受控组</h2></div>
             <p>在仓库根目录使用 JDK 17 及安装了 numpy、tifffile、rawpy 的 Python。目标目录必须新建或为空。以下命令只生成 6 份色卡，另有临时的全尺寸写入回归；后六张模拟器成片为独立补充观察，不随仓库分发。</p>
-            <pre><code>python3 apps/android/tools/host/check_shift_dng.py --charts build/dng-qa/charts
+            <pre class="code-block" role="region" aria-label="生成合成色卡和验证外部显影结果的命令" tabindex="0"><code>python3 apps/android/tools/host/check_shift_dng.py --charts build/dng-qa/charts
 mkdir -p build/dng-qa/rawtherapee
 rawtherapee-cli -q -o build/dng-qa/rawtherapee -t -b16 -c build/dng-qa/charts
 # 在独立 Lightroom Classic 编目中按上文设置导出同名 TIFF 到 build/dng-qa/lightroom
@@ -89,7 +89,7 @@ python3 apps/android/tools/host/check_shift_dng.py \
   --rendered build/dng-qa/lightroom --rendered build/dng-qa/rawtherapee</code></pre>
             <details>
               <summary>此次送入显影器的 12 个 DNG 的 SHA-256</summary>
-              <div class="details-body"><pre><code>a233d0b48638fa81220d0b73c44a243d09b69faa7b4e39ebdfea80d7bf8c0a36  linear-b3-o1.dng
+              <div class="details-body"><pre class="code-block" role="region" aria-label="12 份合成 DNG 的校验和" tabindex="0"><code>a233d0b48638fa81220d0b73c44a243d09b69faa7b4e39ebdfea80d7bf8c0a36  linear-b3-o1.dng
 d4547ef4ae12d044ef929b6f498c4bfffa0ff8d606df814e75e0a826e053cbc9  linear-b3-o3.dng
 3b82659d4036a4153e914619ace5b9eddafacb1aa021c44171f2266ff342ece8  linear-b3-o6.dng
 8b4fe1b6acf193fd04c1ffc4046f0699346d5b1728334831a2e132a0fa71218e  linear-b3-o8.dng
