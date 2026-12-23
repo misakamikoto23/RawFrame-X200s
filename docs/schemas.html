@@ -146,7 +146,7 @@ python3 tools/check_docs.py --strict-manifest</code></pre>
             </div>
             <ul class="list-compact">
               <li><strong>主机合成：</strong>Ubuntu 24.04 / JDK 17，先确认 CMake、CTest、Java 与 Node 可用，避免可选工具缺失导致静默跳过。执行 <code>python3 tools/run_host_tests.py --strict-docs</code> 和 <code>python3 tools/resolve/test_resolve.py</code>。Resolve 使用模拟接口，不要求安装显影软件。</li>
-              <li><strong>Android 包：</strong>校验 Wrapper，按<a href="architecture.html#android-build">固定版本安装 SDK</a>，运行 <code>./gradlew assembleDebug lint</code>，并走旧兼容命令构建纯 Java 包。运行器使用临时 Debug 证书；不需要仓库 Secret，不发布 APK。</li>
+              <li><strong>Android 包：</strong>校验 Wrapper，从 <code>$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager</code> 按<a href="architecture.html#android-build">固定版本安装 SDK</a>，不假设托管运行器已将命令行工具加入 PATH。运行 <code>./gradlew assembleDebug lint</code>，并走旧兼容命令构建纯 Java 包。运行器使用临时 Debug 证书；不需要仓库 Secret，不发布 APK。</li>
             </ul>
             <pre class="code-block" role="region" aria-label="Android 包复检命令" tabindex="0"><code># 在 PATH 中放入 SDK Build Tools 36.0.0 与 GNU readelf，或在主机编译器之后追加 NDK 的 bin 目录
 python3 tools/check_android_apk.py apps/android/build/outputs/apk/debug/android-debug.apk

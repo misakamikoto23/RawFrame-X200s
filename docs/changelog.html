@@ -47,6 +47,13 @@
             </div>
             <div class="timeline">
               <article class="timeline-item">
+                <div class="timeline-date">2026-12-23<span>T0.4 · CI 修正</span></div>
+                <div>
+                  <h3>从运行器的 Android SDK 目录直接调用 sdkmanager</h3>
+                  <p>首次托管运行（35bdc3d）主机作业通过，Android 作业在 SDK 安装前报命令未找到。改为从 <code>ANDROID_HOME</code> 定位工具；保留原 SDK 版本、构建和 APK 检查，不再依赖本地容器预设的 PATH。</p>
+                </div>
+              </article>
+              <article class="timeline-item">
                 <div class="timeline-date">2026-12-23<span>T1.2 · 通用取景</span></div>
                 <div>
                   <h3>内联选择、EV 滑杆与预览辅助</h3>
@@ -74,7 +81,7 @@
                 <div>
                   <h3>推送与 PR 分别验证主机合成回归和 Android 构建</h3>
                   <p>新增只读 <a href="../.github/workflows/ci.yml">GitHub Actions 工作流</a>，运行严格主机与文档检查、Resolve 离线测试、Gradle Debug / Lint。新增 APK 复核，防止迁移后遗漏 ABI、纯 Java 包夹带库或大页对齐回退。<a href="schemas.html#continuous-integration">证据范围</a>不含真机、真实素材或原机签名。</p>
-                  <p>本地 <code>actionlint</code>、推送和 PR 触发解析通过；macOS arm64 与 Ubuntu 24.04 x86_64 容器均通过严格主机回归、Resolve、Gradle Debug / Lint 及两类 APK 复核。使用本地 <code>act</code> 分别跑通两项作业与摘要。未推送，未记作 GitHub 托管运行成功。</p>
+                  <p>本地 <code>actionlint</code>、推送和 PR 触发解析通过；macOS arm64 与 Ubuntu 24.04 x86_64 容器均通过严格主机回归、Resolve、Gradle Debug / Lint 及两类 APK 复核。使用本地 <code>act</code> 分别跑通两项作业与摘要；本地模拟不代表托管运行结果。</p>
                 </div>
               </article>
               <article class="timeline-item">
